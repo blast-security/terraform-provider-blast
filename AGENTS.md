@@ -266,9 +266,9 @@ they touch a resource.
 | 12 | Scripts never pipe into `grep -q`: under `pipefail` the writer is killed when grep exits early and a passing check fails at random. Write to a file and grep the file, or drop `-q` (`grep ... >/dev/null`). | `TestScriptsHaveNoPipedGrepQ` |
 | 13 | A setting that exists only in Terraform (no API field) must not trigger an API call: changing only it updates state, nothing else. | review + e2e |
 | 14 | A safety opt-out applies to what it names or to one apply, never permanently (or its docs say "remove after use"). | product review |
-| 15 | Any new or changed attribute on a resource is a product decision: list it under "Needs a product decision", label `needs-product-signoff`, keep the PR a draft. | review |
+| 15 | Any new or changed attribute on a resource is a product decision, even when it fixes a bug: list it under "Needs a product decision" with what it does and the alternatives, label `needs-product-signoff`, keep the PR a draft. | review |
 | 16 | CHANGELOG: changes to a resource that is not released yet go into its feature entry, not "Bug fixes". | review |
-| 17 | Data sources, resources and tooling (tests, CI, scripts, docs about the process) go in separate PRs. | review |
+| 17 | Data sources, resources and tooling go in separate PRs. Tooling is what all types share: guard tests, CI, `AGENTS.md`, `.github/`, the e2e script's shared parts. A data source or resource PR still adds the mock endpoints, e2e steps, docs and examples for its own types. | sync workflow (one PR per kind) + review |
 
 `TestSchemaLint` has two lists. `knownViolations` holds bugs already on `main` and tracked for a fix; it may only shrink
 (an entry that stops firing fails the test). `lintExempt` holds attributes the lint cannot judge, with a reason (only
