@@ -8,6 +8,10 @@ FEATURES:
 * **New Data Source:** `blast_gap`: Look up a single security gap by ID, including priority indicators and mitigation guidance.
 * **New Data Source:** `blast_gaps`: List defense gaps with optional filters (`tab`, `category`, `type`, `priority_level`, `status`, `is_quick_win`, `external_key`, `name`).
 
+BUG FIXES:
+
+* `blast_exclusion`, `blast_automation_rule`, `blast_guardrail_deployment`, `blast_security_control_change`: a resource is replaced only when its effective project changes. Previously, importing by bare ID and then setting `project_id` (or writing out the provider's project explicitly) planned a destroy and re-create.
+
 ## 0.2.0 (Unreleased)
 
 FEATURES:
