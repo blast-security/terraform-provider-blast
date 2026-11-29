@@ -199,3 +199,25 @@ func TestNoUnfinishedGeneratedCode(t *testing.T) {
 		t.Errorf("%s: unfinished generated code (a *_gen.go skeleton, its header, or rawJSON). Finish it into a hand-maintained file per AGENTS.md section 11, or remove it.", f)
 	}
 }
+
+// Piping into `grep -q` makes checks flaky under `set -o pipefail`: grep exits at the first match,
+// the writer is killed by SIGPIPE, and the pipeline reports a failure although the match was found.
+// Write the output to a file and grep the file instead (AGENTS.md section 11, item 12).
+func TestScriptsHaveNoPipedGrepQ(t *testing.T) {
+	piped := regexp.MustCompile(`\|\s*grep\b[^|]*?(\s-[A-Za-z]*q[A-Za-z]*\b|\s--quiet\b)`)
+	files, _ := filepath.Glob(filepath.Join(repoRoot, "scripts", "*.sh"))
+	if len(files) == 0 {
+		t.Fatal("no scripts found; is repoRoot right?")
+	}
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		for i, line := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "#") {
+				continue
+			}
+			if piped.MatchString(line) {
+				t.Errorf("%s:%d pipes into grep -q (flaky under pipefail): %s", strings.TrimPrefix(f, repoRoot+"/"), i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+}

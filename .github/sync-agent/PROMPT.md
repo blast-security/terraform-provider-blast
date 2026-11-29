@@ -42,6 +42,9 @@ Apply the checklist in AGENTS.md section 11 item by item. The ones that caused r
 - If an update is a full-replace `PUT`, find every field Terraform does not manage and make sure an apply cannot silently
   delete it.
 - Respect the API's maximum page size.
+- A setting that exists only in Terraform must not trigger an API call; changing only it updates state.
+- A safety opt-out applies to what it names, or to one apply; never make protection permanently off.
+- Any new or changed resource attribute goes under "Needs a product decision" in the PR description.
 
 ## Test like the API, not like your code
 
@@ -53,9 +56,13 @@ Apply the checklist in AGENTS.md section 11 item by item. The ones that caused r
   `go test` includes the guard tests (`policy_test.go`, `schema_lint_test.go`). Do not weaken or skip a test to get green.
 - If you cannot make a check pass, stop, leave the PR as a draft and explain what is failing and why.
 
+Scripts: never pipe into `grep -q` (under `pipefail` a passing check fails at random). Write the output to a file and
+grep the file. Run `scripts/e2e_mock.sh terraform` three times; it must pass every time.
+
 ## Docs and PR
 
-- Registry doc in `docs/`, example in `examples/`, CHANGELOG line under the unreleased version, README table.
+- Registry doc in `docs/`, example in `examples/`, CHANGELOG line under the unreleased version, README table. Changes to
+  a resource that is not released yet go into its feature entry, not "Bug fixes".
 - Data sources and resources in separate PRs. Open PRs as drafts. Add the label `needs-product-signoff` to any PR that
   adds or changes a resource.
 - Fill in `.github/pull_request_template.md`. List anything you were unsure about; reviewers prefer a short honest list

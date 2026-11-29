@@ -240,7 +240,7 @@ now rules, most of them enforced by tests. The agent's prompt is `.github/sync-a
 | Change | Bot alone | Needs a human |
 |---|---|---|
 | New/updated data source for an object in the policy | yes (draft PR) | review |
-| New field on an existing resource | yes (draft PR) | review |
+| New or changed attribute on a resource | draft PR only | product decision (`needs-product-signoff`) |
 | New resource, or a resource for an object not `approved` in the policy | **no** | product decision in `terraform-sync-policy.json` first |
 | Edit `terraform-sync-policy.json`, `lintExempt`, `knownViolations` | **no** | CODEOWNERS |
 | Release / tag | **no** | maintainer |
@@ -263,6 +263,12 @@ they touch a resource.
 | 9 | The mock must behave like the API: normalise and rewrite values the way the API does, stamp server timestamps, return lists in a stable order, reject invalid combinations with the API's error text. A mock that echoes input hides bugs 2 and 3. | e2e |
 | 10 | Every resource/data source ships with a Registry doc, an example, an e2e run (create, clean plan, update, import -> clean plan, empty-value cases, destroy) and a CHANGELOG line. | `TestEveryTypeIsDocumentedTestedAndInChangelog` |
 | 11 | No `*_gen.go`, generator header, `rawJSON` or `TODO` in docs on `main`. Don't register a generated type next to a hand-written one. | `TestNoUnfinishedGeneratedCode`, duplicate-registration check |
+| 12 | Scripts never pipe into `grep -q`: under `pipefail` the writer is killed when grep exits early and a passing check fails at random. Write to a file and grep the file, or drop `-q` (`grep ... >/dev/null`). | `TestScriptsHaveNoPipedGrepQ` |
+| 13 | A setting that exists only in Terraform (no API field) must not trigger an API call: changing only it updates state, nothing else. | review + e2e |
+| 14 | A safety opt-out applies to what it names or to one apply, never permanently (or its docs say "remove after use"). | product review |
+| 15 | Any new or changed attribute on a resource is a product decision: list it under "Needs a product decision", label `needs-product-signoff`, keep the PR a draft. | review |
+| 16 | CHANGELOG: changes to a resource that is not released yet go into its feature entry, not "Bug fixes". | review |
+| 17 | Data sources, resources and tooling (tests, CI, scripts, docs about the process) go in separate PRs. | review |
 
 `TestSchemaLint` has two lists. `knownViolations` holds bugs already on `main` and tracked for a fix; it may only shrink
 (an entry that stops firing fails the test). `lintExempt` holds attributes the lint cannot judge, with a reason (only

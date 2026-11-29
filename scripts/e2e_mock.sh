@@ -44,7 +44,9 @@ expect_plan() { # $1 = grep pattern that must appear in the plan
 step "create (delivery_mode=task)"; "$TF" apply -auto-approve -no-color >/dev/null; expect_clean
 step "switch to open_pr in place"; expect_plan "2 to change" -var pr_mode=open_pr
 "$TF" apply -auto-approve -no-color -var pr_mode=open_pr >/dev/null; expect_clean -var pr_mode=open_pr
-"$TF" output -json | grep -q 'github.com/acme/infra/pull' && echo "ok: PR URL recorded"
+"$TF" output -json > outputs.json
+grep -q 'github.com/acme/infra/pull' outputs.json || { echo "FAIL: PR URL not recorded"; exit 1; }
+echo "ok: PR URL recorded"
 
 step "exclusion in-place update"
 sed -i 's/Security team emergency access/Updated note/' main.tf
@@ -116,7 +118,8 @@ resource "blast_automation_rule" "bad" {
 }
 TF
 if "$TF" apply -auto-approve -no-color >apply.out 2>&1; then cat apply.out; echo "FAIL: expected a 400"; exit 1; fi
-tr "\n" " " < apply.out | grep -q "conditions: not *offered by *COVERAGE_DECREASED" || { cat apply.out; echo "FAIL: API error not surfaced"; exit 1; }
+tr "\n" " " < apply.out > apply.flat # one line: Terraform wraps long errors
+grep -q "conditions: not *offered by *COVERAGE_DECREASED" apply.flat || { cat apply.out; echo "FAIL: API error not surfaced"; exit 1; }
 echo "ok: API error surfaced"
 rm bad.tf
 

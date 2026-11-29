@@ -10,7 +10,8 @@
 
 ## Needs a product decision
 
-<!-- API objects not in terraform-sync-policy.json, or anything you think the policy gets wrong. "None" if none. -->
+<!-- API objects not in terraform-sync-policy.json; any new or changed resource attribute (it also needs the
+needs-product-signoff label and stays a draft); anything you think the policy gets wrong. "None" if none. -->
 
 ## Checklist (AGENTS.md sections 10 and 11)
 
