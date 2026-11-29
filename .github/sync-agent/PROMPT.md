@@ -43,8 +43,11 @@ Apply the checklist in AGENTS.md section 11 item by item. The ones that caused r
   delete it.
 - Respect the API's maximum page size.
 - A setting that exists only in Terraform must not trigger an API call; changing only it updates state.
-- A safety opt-out applies to what it names, or to one apply; never make protection permanently off.
-- Any new or changed resource attribute goes under "Needs a product decision" in the PR description.
+- A safety opt-out applies to what it names, or to one apply; never make protection permanently off. If that isn't
+  possible, its docs must say "remove after use".
+- Any new or changed resource attribute is a product decision, even when it fixes a bug: list it under "Needs a product
+  decision" with what it does, why, and the alternatives you considered. Don't present it as decided. The workflow labels
+  the PR `needs-product-signoff` and keeps it a draft.
 
 ## Test like the API, not like your code
 
@@ -63,8 +66,10 @@ grep the file. Run `scripts/e2e_mock.sh terraform` three times; it must pass eve
 
 - Registry doc in `docs/`, example in `examples/`, CHANGELOG line under the unreleased version, README table. Changes to
   a resource that is not released yet go into its feature entry, not "Bug fixes".
-- Data sources and resources in separate PRs. Open PRs as drafts. Add the label `needs-product-signoff` to any PR that
-  adds or changes a resource.
+- Data sources, resources and tooling go in separate PRs. A sync PR holds only data sources or only resources. It adds
+  the mock endpoints, e2e steps, docs and examples for its own types, and never changes shared tooling (guard tests, CI,
+  `AGENTS.md`, `.github/`): the workflow rejects that. The workflow opens the PR as a draft and adds the label
+  `needs-product-signoff` when it adds or changes a resource.
 - Fill in `.github/pull_request_template.md`. List anything you were unsure about; reviewers prefer a short honest list
   to a confident summary.
 - Never commit secrets, state files, tenant IDs, customer names or internal endpoints. This repository is public.

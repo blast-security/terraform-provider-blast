@@ -13,7 +13,7 @@
 <!-- API objects not in terraform-sync-policy.json; any new or changed resource attribute (it also needs the
 needs-product-signoff label and stays a draft); anything you think the policy gets wrong. "None" if none. -->
 
-## Checklist (AGENTS.md sections 10 and 11)
+## Checklist (AGENTS.md sections 10 and 11; item numbers are section 11)
 
 - [ ] Every resource in this PR is `approved` in `terraform-sync-policy.json` (no resource for Blast-computed objects)
 - [ ] No `*_gen.go`, generator header, `rawJSON` or `TODO` left
@@ -25,6 +25,12 @@ needs-product-signoff label and stays a draft); anything you think the policy ge
 - [ ] Mock behaves like the API (rewrites, timestamps, stable order, errors)
 - [ ] e2e: create, clean plan, update, import (`<id>` and `<project_id>/<id>`) -> clean plan, empty values, destroy
 - [ ] Registry doc, example, CHANGELOG, README table
+- [ ] Only one kind in this PR: data sources, resources, or tooling (item 17)
+- [ ] Every new or changed resource attribute is listed under "Needs a product decision"; the PR has `needs-product-signoff` and is a draft (item 15)
+- [ ] A setting that exists only in Terraform makes no API call when it is the only change (item 13)
+- [ ] Safety opt-outs are scoped to what they name or to one apply, or documented "remove after use" (item 14)
+- [ ] CHANGELOG: changes to an unreleased resource are in its feature entry, not "Bug fixes" (item 16)
+- [ ] No `| grep -q` in scripts; `scripts/e2e_mock.sh` passed three times in a row (item 12)
 - [ ] No secrets, state, tenant IDs or internal details (public repo)
 
 ## Test output
