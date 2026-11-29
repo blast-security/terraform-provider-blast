@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -76,7 +77,7 @@ type automationRuleModel struct {
 	Jira             *automationJiraModel       `tfsdk:"jira"`
 	UnmanagedActions types.List                 `tfsdk:"unmanaged_actions"`
 	OtherChannels    types.List                 `tfsdk:"other_slack_channels"`
-	OverwriteConsole types.Bool                 `tfsdk:"overwrite_console_changes"`
+	DeleteConsole    types.List                 `tfsdk:"delete_console_changes"`
 	CreatedAt        types.String               `tfsdk:"created_at"`
 	CreatedBy        types.String               `tfsdk:"created_by"`
 	ModifiedAt       types.String               `tfsdk:"modified_at"`
@@ -204,10 +205,14 @@ func (r *automationRuleResource) Schema(_ context.Context, _ resource.SchemaRequ
 				ElementType: types.StringType,
 				Description: "Further Slack channels set in the console. Terraform manages only slack.channel, so an update removes these.",
 			},
-			"overwrite_console_changes": schema.BoolAttribute{
-				Optional: true,
-				Description: "An update replaces the whole rule. When the rule has actions or Slack channels set in the console " +
-					"(unmanaged_actions, other_slack_channels), the plan fails unless this is true, so they are never deleted silently.",
+			"delete_console_changes": schema.ListAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+				Description: "Console changes (names from unmanaged_actions or other_slack_channels) that an update may delete. " +
+					"An update replaces the whole rule, so without this the plan fails when the rule has console changes. " +
+					"Only the names listed may be deleted; anything added in the console later is still protected. Setting " +
+					"or changing this alone makes no API call. Remove it after use.",
 			},
 			"created_at":  schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"created_by":  schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
@@ -482,6 +487,14 @@ func (r *automationRuleResource) Update(ctx context.Context, req resource.Update
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if !apiChange(ctx, &plan, &state) {
+		// Only Terraform-side settings (delete_console_changes) changed: record them, call nothing.
+		plan.ID, plan.Active = state.ID, state.Active
+		plan.UnmanagedActions, plan.OtherChannels = state.UnmanagedActions, state.OtherChannels
+		plan.CreatedAt, plan.CreatedBy, plan.ModifiedAt, plan.ModifiedBy = state.CreatedAt, state.CreatedBy, state.ModifiedAt, state.ModifiedBy
+		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+		return
+	}
 	in, d := automationInput(ctx, &plan)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
@@ -523,32 +536,58 @@ func (r *automationRuleResource) ModifyPlan(ctx context.Context, req resource.Mo
 	refuseSilentOverwrite(ctx, req, resp)
 }
 
+// apiChange reports whether the plan changes anything the API receives. delete_console_changes
+// exists only in Terraform, so changing only it is not an API change. Unreadable plans count as one.
+func apiChange(ctx context.Context, plan, state *automationRuleModel) bool {
+	if plan == nil || state == nil {
+		return true
+	}
+	pin, d1 := automationInput(ctx, plan)
+	sin, d2 := automationInput(ctx, state)
+	if d1.HasError() || d2.HasError() {
+		return true
+	}
+	a, _ := json.Marshal(pin)
+	b, _ := json.Marshal(sin)
+	return string(a) != string(b)
+}
+
 // refuseSilentOverwrite fails a plan that would update (PUT, a full replacement) or replace a rule
-// that has actions or Slack channels set in the console, unless overwrite_console_changes = true.
-// Without changes to the rule, or on create and destroy, it does nothing.
+// whose console changes (unmanaged_actions, other_slack_channels) are not all named in
+// delete_console_changes. Plans that send nothing to the API, create or destroy are left alone.
 func refuseSilentOverwrite(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.Plan.Raw.Equal(req.State.Raw) {
 		return
 	}
-	var unmanaged, others types.List
-	var overwrite types.Bool
-	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("unmanaged_actions"), &unmanaged)...)
-	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("other_slack_channels"), &others)...)
-	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("overwrite_console_changes"), &overwrite)...)
-	if resp.Diagnostics.HasError() || overwrite.ValueBool() {
+	var plan, state automationRuleModel
+	planOK := !req.Plan.Get(ctx, &plan).HasError()
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	var lost []string
-	for _, l := range []types.List{unmanaged, others} {
-		if vals, _ := strList(ctx, l); len(vals) > 0 {
-			lost = append(lost, vals...)
+	if planOK && len(resp.RequiresReplace) == 0 && !apiChange(ctx, &plan, &state) {
+		return // only Terraform-side settings changed: no API call, nothing is deleted
+	}
+	allowed := map[string]bool{}
+	if planOK {
+		names, _ := strList(ctx, plan.DeleteConsole)
+		for _, n := range names {
+			allowed[n] = true
 		}
 	}
-	if len(lost) == 0 {
+	var blocked []string
+	for _, l := range []types.List{state.UnmanagedActions, state.OtherChannels} {
+		vals, _ := strList(ctx, l)
+		for _, v := range vals {
+			if !allowed[v] {
+				blocked = append(blocked, v)
+			}
+		}
+	}
+	if len(blocked) == 0 {
 		return
 	}
 	resp.Diagnostics.AddError("This change would delete parts of the rule set in the console",
 		fmt.Sprintf("An update replaces the whole automation rule, so it would remove: %s. Remove them in the console, "+
-			"add them to the configuration if the resource supports them, or set overwrite_console_changes = true to "+
-			"delete them.", strings.Join(lost, ", ")))
+			"or name them in delete_console_changes to allow this update to delete them.", strings.Join(blocked, ", ")))
 }
