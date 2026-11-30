@@ -2,7 +2,7 @@
 
 FEATURES:
 
-* **New Resource:** `blast_automation_rule`: Slack and Jira notifications for blocked activity, expiring exclusions, exclusion requests, coverage drops, new guardrails and control drift (create, update in place, delete, import). Changing `trigger` replaces the rule. An update replaces the whole rule, so actions added in the console (for example webhooks) are removed; the provider warns when a rule has them.
+* **New Resource:** `blast_automation_rule`: Slack and Jira notifications for blocked activity, expiring exclusions, exclusion requests, coverage drops, new guardrails and control drift (create, update in place, delete, import). Changing `trigger` replaces the rule. An update replaces the whole rule, so a plan that would delete actions or Slack channels set in the console fails and names them, unless they are listed in `delete_console_changes`. Empty blocks (`slack = {}`, `conditions = {}`, `allow_request_for = []`) are rejected at plan time.
 * **New Data Source:** `blast_automation_rule`: Look up a single automation rule by ID.
 * **New Data Source:** `blast_automation_rules`: List automation rules with optional `trigger` and `active` filters.
 * **New Data Source:** `blast_gap`: Look up a single security gap by ID, including priority indicators and mitigation guidance.
@@ -10,7 +10,7 @@ FEATURES:
 
 BUG FIXES:
 
-* `blast_exclusion`, `blast_automation_rule`, `blast_guardrail_deployment`, `blast_security_control_change`: a resource is replaced only when its effective project changes. Previously, importing by bare ID and then setting `project_id` (or writing out the provider's project explicitly) planned a destroy and re-create.
+* `blast_exclusion`, `blast_guardrail_deployment`, `blast_security_control_change`: a resource is replaced only when its effective project changes. Previously, importing by bare ID and then setting `project_id` (or writing out the provider's project explicitly) planned a destroy and re-create.
 
 ## 0.2.0 (Unreleased)
 

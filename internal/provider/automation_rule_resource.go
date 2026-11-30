@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -75,6 +76,8 @@ type automationRuleModel struct {
 	Slack            *automationSlackModel      `tfsdk:"slack"`
 	Jira             *automationJiraModel       `tfsdk:"jira"`
 	UnmanagedActions types.List                 `tfsdk:"unmanaged_actions"`
+	OtherChannels    types.List                 `tfsdk:"other_slack_channels"`
+	DeleteConsole    types.List                 `tfsdk:"delete_console_changes"`
 	CreatedAt        types.String               `tfsdk:"created_at"`
 	CreatedBy        types.String               `tfsdk:"created_by"`
 	ModifiedAt       types.String               `tfsdk:"modified_at"`
@@ -132,6 +135,7 @@ func (r *automationRuleResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Description: "Whether the rule runs. Defaults to true.",
 			},
 			"conditions": schema.SingleNestedAttribute{
+				Validators:  []validator.Object{notEmptyObject()},
 				Optional:    true,
 				Description: "BLOCKED_ACTIVITY only: limit the rule to some security controls or sources.",
 				Attributes: map[string]schema.Attribute{
@@ -140,7 +144,8 @@ func (r *automationRuleResource) Schema(_ context.Context, _ resource.SchemaRequ
 				},
 			},
 			"slack": schema.SingleNestedAttribute{
-				Optional: true,
+				Validators: []validator.Object{notEmptyObject()},
+				Optional:   true,
 				Description: "Post to Slack. Required for every trigger except EXCLUSION_REQUEST_CREATED, which takes slack, jira or both. " +
 					"Set channel, or (BLOCKED_ACTIVITY only) use_notification_routing_rules.",
 				Attributes: map[string]schema.Attribute{
@@ -161,6 +166,7 @@ func (r *automationRuleResource) Schema(_ context.Context, _ resource.SchemaRequ
 						Description: "BLOCKED_ACTIVITY with use_notification_routing_rules: offer a \"request an exclusion\" button.",
 					},
 					"allow_request_for": schema.ListAttribute{
+						Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
 						Optional:    true,
 						ElementType: types.StringType,
 						Description: "Guardrail catalog ids the button may request exclusions for. Omitted means every guardrail in the activity. Needs allow_exclusion_request.",
@@ -193,6 +199,20 @@ func (r *automationRuleResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Computed:    true,
 				ElementType: types.StringType,
 				Description: "Actions on the rule this resource cannot express (for example webhooks added in the console). An update replaces the whole rule and removes them.",
+			},
+			"other_slack_channels": schema.ListAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "Further Slack channels set in the console. Terraform manages only slack.channel, so an update removes these.",
+			},
+			"delete_console_changes": schema.ListAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+				Description: "Console changes (names from unmanaged_actions or other_slack_channels) that an update may delete. " +
+					"An update replaces the whole rule, so without this the plan fails when the rule has console changes. " +
+					"Only the names listed may be deleted; anything added in the console later is still protected. Setting " +
+					"or changing this alone makes no API call. Remove it after use.",
 			},
 			"created_at":  schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"created_by":  schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
@@ -399,6 +419,11 @@ func (r *automationRuleResource) apply(m *automationRuleModel, a *client.Automat
 	}
 
 	m.UnmanagedActions = toList(a.UnmanagedActions)
+	var others []string
+	if a.Slack != nil {
+		others = a.Slack.OtherChannels
+	}
+	m.OtherChannels = toList(others)
 	if len(a.UnmanagedActions) > 0 {
 		diags.AddWarning("Automation rule has actions Terraform cannot manage",
 			fmt.Sprintf("Rule %s also has: %s. The next update replaces the rule and removes them.", a.ID, strings.Join(a.UnmanagedActions, ", ")))
@@ -462,6 +487,14 @@ func (r *automationRuleResource) Update(ctx context.Context, req resource.Update
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if !apiChange(ctx, &plan, &state) {
+		// Only Terraform-side settings (delete_console_changes) changed: record them, call nothing.
+		plan.ID, plan.Active = state.ID, state.Active
+		plan.UnmanagedActions, plan.OtherChannels = state.UnmanagedActions, state.OtherChannels
+		plan.CreatedAt, plan.CreatedBy, plan.ModifiedAt, plan.ModifiedBy = state.CreatedAt, state.CreatedBy, state.ModifiedAt, state.ModifiedBy
+		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+		return
+	}
 	in, d := automationInput(ctx, &plan)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
@@ -500,4 +533,61 @@ func (r *automationRuleResource) ImportState(ctx context.Context, req resource.I
 // ModifyPlan replaces the resource only when its effective project changes (see projectIDAttribute).
 func (r *automationRuleResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	planProjectReplace(ctx, r.client, req, resp)
+	refuseSilentOverwrite(ctx, req, resp)
+}
+
+// apiChange reports whether the plan changes anything the API receives. delete_console_changes
+// exists only in Terraform, so changing only it is not an API change. Unreadable plans count as one.
+func apiChange(ctx context.Context, plan, state *automationRuleModel) bool {
+	if plan == nil || state == nil {
+		return true
+	}
+	pin, d1 := automationInput(ctx, plan)
+	sin, d2 := automationInput(ctx, state)
+	if d1.HasError() || d2.HasError() {
+		return true
+	}
+	a, _ := json.Marshal(pin)
+	b, _ := json.Marshal(sin)
+	return string(a) != string(b)
+}
+
+// refuseSilentOverwrite fails a plan that would update (PUT, a full replacement) or replace a rule
+// whose console changes (unmanaged_actions, other_slack_channels) are not all named in
+// delete_console_changes. Plans that send nothing to the API, create or destroy are left alone.
+func refuseSilentOverwrite(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.Plan.Raw.Equal(req.State.Raw) {
+		return
+	}
+	var plan, state automationRuleModel
+	planOK := !req.Plan.Get(ctx, &plan).HasError()
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if planOK && len(resp.RequiresReplace) == 0 && !apiChange(ctx, &plan, &state) {
+		return // only Terraform-side settings changed: no API call, nothing is deleted
+	}
+	allowed := map[string]bool{}
+	if planOK {
+		names, _ := strList(ctx, plan.DeleteConsole)
+		for _, n := range names {
+			allowed[n] = true
+		}
+	}
+	var blocked []string
+	for _, l := range []types.List{state.UnmanagedActions, state.OtherChannels} {
+		vals, _ := strList(ctx, l)
+		for _, v := range vals {
+			if !allowed[v] {
+				blocked = append(blocked, v)
+			}
+		}
+	}
+	if len(blocked) == 0 {
+		return
+	}
+	resp.Diagnostics.AddError("This change would delete parts of the rule set in the console",
+		fmt.Sprintf("An update replaces the whole automation rule, so it would remove: %s. Remove them in the console, "+
+			"or name them in delete_console_changes to allow this update to delete them.", strings.Join(blocked, ", ")))
 }
