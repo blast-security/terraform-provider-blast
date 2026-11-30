@@ -4,7 +4,7 @@ This Terraform module is the Terraform alternative to the CloudFormation stack i
 
 | Scenario | What gets created |
 |---|---|
-| Log-archive account ≠ Management account | `BlastUnitCollectorRole` in management account + StackSet deploying `BlastLogCollectorRole` to the log-archive account |
+| Log-archive account ≠ Management account | `BlastUnitCollectorRole` in management account + StackSet deploying `BlastLogCollectorRole` to the log-archive account and `BlastUnitCollectorRole` to every other member account in the OU |
 | Log-archive account = Management account | One `BlastLogCollectorRole` in the management account (BasePermissions + S3Access) |
 
 ---

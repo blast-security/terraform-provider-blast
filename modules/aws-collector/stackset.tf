@@ -1,6 +1,7 @@
 # ══════════════════════════════════════════════════════════════════════════════
 # CloudFormation StackSet — deploys BlastLogCollectorRole to the log-archive
-# account (member accounts in the OU), excluding the management account.
+# account and BlastUnitCollectorRole to every other member account in the OU,
+# excluding the management account.
 # Only deployed when log-archive account ≠ management account.
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -13,7 +14,7 @@ resource "aws_cloudformation_stack_set" "blast_collector" {
   count = local.log_archive_is_management_account ? 0 : 1
 
   name             = "BlastCollectorStackSet"
-  description      = "Deploys BlastLogCollectorRole to the Blast log-archive account"
+  description      = "Deploys Blast collector roles to member accounts (BlastLogCollectorRole in log-archive)"
   permission_model = "SERVICE_MANAGED"
   template_body    = local.stackset_template
 
