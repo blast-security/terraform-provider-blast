@@ -25,10 +25,12 @@ resource "aws_cloudformation_stack_set" "blast_collector" {
   capabilities = ["CAPABILITY_NAMED_IAM"]
 
   parameters = {
-    ExternalId                = var.external_id
-    BlastLogCollectorRoleName = var.blast_log_collector_role_name
-    BucketArn                 = var.bucket_arn
-    KmsKeyArn                 = var.kms_key_arn
+    ExternalId                 = var.external_id
+    BlastUnitCollectorRoleName = var.blast_unit_collector_role_name
+    BlastLogCollectorRoleName  = var.blast_log_collector_role_name
+    LogArchiveAccountId        = var.log_archive_account_id
+    BucketArn                  = var.bucket_arn
+    KmsKeyArn                  = var.kms_key_arn
   }
 
   operation_preferences {

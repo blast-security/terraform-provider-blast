@@ -1,35 +1,395 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: >
-  Blast Security - Member Account Role (deployed by StackSet).
-  Creates BlastLogCollectorRole with read-only S3 access to the CloudTrail bucket
-  and optional KMS access.
+Description: 'Blast Security - Member and Log-Archive account IAM roles (deployed via StackSet)'
 
 Parameters:
-
   ExternalId:
     Type: String
-    Description: ExternalId provided by Blast Security to secure AssumeRole calls
-
+  BlastUnitCollectorRoleName:
+    Type: String
+    Default: BlastUnitCollectorRole
   BlastLogCollectorRoleName:
     Type: String
-    Default: 'BlastLogCollectorRole'
-    Description: IAM role name for the Blast Log Collector
-
+    Default: BlastLogCollectorRole
+  LogArchiveAccountId:
+    Type: String
   BucketArn:
     Type: String
-    Description: ARN of the CloudTrail S3 bucket in the log-archive account
-
   KmsKeyArn:
     Type: String
     Default: ''
-    Description: ARN of the KMS key encrypting CloudTrail logs (leave blank if none)
 
 Conditions:
+  IsLogCollectorAccount: !Equals [!Ref 'AWS::AccountId', !Ref LogArchiveAccountId]
+  IsNotLogCollectorAccount: !Not [!Equals [!Ref 'AWS::AccountId', !Ref LogArchiveAccountId]]
   HasKmsKey: !Not [!Equals [!Ref KmsKeyArn, '']]
 
 Resources:
 
+  BlastUnitCollectorRole:
+    Condition: IsNotLogCollectorAccount
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref BlastUnitCollectorRoleName
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: 'arn:aws:iam::535002890306:role/blast-collector-role'
+            Action: 'sts:AssumeRole'
+            Condition:
+              StringEquals:
+                'sts:ExternalId': !Ref ExternalId
+          - Effect: Allow
+            Principal:
+              AWS: 'arn:aws:iam::535002890306:role/blast-collector-role'
+            Action: 'sts:TagSession'
+      Policies:
+        - PolicyName: !Sub '${BlastUnitCollectorRoleName}-Policy'
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: organizationsPermissions
+                Effect: Allow
+                Action:
+                  - organizations:ListRoots
+                  - organizations:DescribeOrganization
+                  - organizations:ListAccountsForParent
+                  - organizations:ListOrganizationalUnitsForParent
+                  - organizations:DescribePolicy
+                  - organizations:ListTargetsForPolicy
+                  - organizations:ListPolicies
+                  - organizations:ListParents
+                  - organizations:DescribeEffectivePolicy
+                Resource: '*'
+              - Sid: ec2Permissions
+                Effect: Allow
+                Action:
+                  - ec2:DescribeInstances
+                  - ec2:GetImageBlockPublicAccessState
+                  - ec2:GetEbsEncryptionByDefault
+                  - ec2:GetSnapshotBlockPublicAccessState
+                  - ec2:DescribeRegions
+                  - ec2:GetEbsDefaultKmsKeyId
+                  - ec2:DescribeTags
+                  - ec2:DescribeLaunchTemplates
+                  - autoscaling:DescribeTags
+                  - autoscaling:DescribeLaunchConfigurations
+                Resource: '*'
+              - Sid: iamPermissions
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:GetAccountPasswordPolicy
+                  - iam:ListGroupPolicies
+                  - iam:GetAccessKeyLastUsed
+                  - iam:ListUserPolicies
+                  - iam:ListMFADevices
+                  - iam:GetUserPolicy
+                  - iam:ListGroupsForUser
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListAttachedUserPolicies
+                  - iam:ListAttachedGroupPolicies
+                  - iam:GetGroupPolicy
+                  - iam:GetUser
+                  - iam:ListRolePolicies
+                  - iam:GetRolePolicy
+                  - iam:ListAccessKeys
+                  - iam:ListUsers
+                  - iam:ListRoles
+                  - iam:ListGroups
+                  - iam:GetGroup
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:ListMFADeviceTags
+                  - iam:ListVirtualMFADevices
+                  - iam:GetMFADevice
+                  - iam:ListRoleTags
+                  - iam:ListPolicyTags
+                  - iam:ListUserTags
+                  - iam:GetServiceLastAccessedDetailsWithEntities
+                  - iam:GetServiceLastAccessedDetails
+                  - iam:GenerateServiceLastAccessedDetails
+                Resource: '*'
+              - Sid: s3Permissions
+                Effect: Allow
+                Action:
+                  - s3:GetBucketPublicAccessBlock
+                  - s3:GetEncryptionConfiguration
+                  - s3:GetBucketWebsite
+                  - s3:GetBucketLogging
+                  - s3:GetBucketVersioning
+                  - s3:GetBucketAcl
+                  - s3:GetBucketLocation
+                  - s3:GetBucketPolicy
+                  - s3:GetReplicationConfiguration
+                  - s3:GetAccountPublicAccessBlock
+                  - s3:ListAllMyBuckets
+                  - s3:ListAccessPoints
+                  - s3:ListMultiRegionAccessPoints
+                  - s3:GetAccessPoint
+                  - s3:DescribeMultiRegionAccessPointOperation
+                  - s3:GetAccessPointPolicyStatus
+                  - s3:GetAccessPointPolicy
+                  - s3:GetMultiRegionAccessPointPolicy
+                  - s3:GetMultiRegionAccessPoint
+                  - s3:GetMultiRegionAccessPointPolicyStatus
+                  - s3tables:ListTableBuckets
+                  - s3tables:ListTables
+                  - s3tables:ListTagsForResource
+                  - s3tables:GetTableBucketEncryption
+                  - s3tables:GetTableBucketPolicy
+                  - s3tables:GetTableEncryption
+                  - s3tables:GetTableMetadataLocation
+                  - s3tables:GetTablePolicy
+                  - s3express:ListAccessPointsForDirectoryBuckets
+                  - s3express:ListAllMyDirectoryBuckets
+                  - s3express:GetAccessPoint
+                  - s3express:ListTagsForResource
+                  - s3express:GetBucketPolicy
+                  - s3express:GetEncryptionConfiguration
+                  - s3express:GetAccessPointPolicy
+                Resource: '*'
+              - Sid: vpcPermissions
+                Effect: Allow
+                Action:
+                  - ec2:DescribeInternetGateways
+                  - ec2:DescribeVpcs
+                  - ec2:DescribeVpcPeeringConnections
+                  - ec2:DescribeFlowLogs
+                  - ec2:DescribeVpcEndpoints
+                  - ec2:DescribeSubnets
+                  - ec2:DescribeRouteTables
+                  - ec2:DescribeSecurityGroups
+                  - ec2:DescribeInstanceImageMetadata
+                Resource: '*'
+              - Sid: route53Permissions
+                Effect: Allow
+                Action:
+                  - route53:ListHostedZonesByVPC
+                  - route53:ListHostedZones
+                  - route53:ListResourceRecordSets
+                  - route53:GetHostedZone
+                  - route53:ListVPCAssociationAuthorizations
+                  - route53:ListTagsForResource
+                  - route53:ListTagsForResources
+                  - route53globalresolver:GetHostedZoneAssociation
+                Resource: '*'
+              - Sid: kmsPermissions
+                Effect: Allow
+                Action:
+                  - kms:ListKeys
+                  - kms:ListKeyPolicies
+                  - kms:GetKeyRotationStatus
+                  - kms:ListAliases
+                  - kms:GetKeyPolicy
+                  - kms:DescribeKey
+                  - kms:ListResourceTags
+                Resource: '*'
+              - Sid: rdsPermissions
+                Effect: Allow
+                Action:
+                  - rds:DescribeDBSnapshots
+                  - rds:DescribeExportTasks
+                  - rds:DescribeDBInstances
+                  - rds:DescribeDBClusters
+                  - rds:DescribeDBSnapshotAttributes
+                  - rds:DescribeDBClusterSnapshots
+                  - rds:ListTagsForResource
+                Resource: '*'
+              - Sid: ebsPermissions
+                Effect: Allow
+                Action:
+                  - ec2:DescribeSnapshotAttribute
+                  - ec2:GetEbsEncryptionByDefault
+                  - ec2:DescribeVolumes
+                  - ec2:GetEbsDefaultKmsKeyId
+                  - ec2:DescribeSnapshots
+                  - ec2:GetSnapshotBlockPublicAccessState
+                  - ec2:DescribeLockedSnapshots
+                Resource: '*'
+              - Sid: guarddutyPermissions
+                Effect: Allow
+                Action:
+                  - guardduty:ListMalwareProtectionPlans
+                  - guardduty:ListPublishingDestinations
+                  - guardduty:DescribePublishingDestination
+                  - guardduty:GetMalwareProtectionPlan
+                  - guardduty:GetDetector
+                  - guardduty:ListDetectors
+                Resource: '*'
+              - Sid: ramPermissions
+                Effect: Allow
+                Action:
+                  - ram:GetResourceShares
+                  - ram:ListPrincipals
+                  - ram:ListResources
+                Resource: '*'
+              - Sid: ssoPermissions
+                Effect: Allow
+                Action:
+                  - sso:ListInstances
+                  - sso:ListAccountAssignments
+                  - identitystore:ListUsers
+                  - identitystore:ListGroups
+                  - identitystore:ListGroupMemberships
+                Resource: '*'
+              - Sid: cloudtrailPermissions
+                Effect: Allow
+                Action:
+                  - cloudtrail:GetEventSelectors
+                  - cloudtrail:DescribeTrails
+                Resource: '*'
+              - Sid: secretsmanagerPermissions
+                Effect: Allow
+                Action:
+                  - secretsmanager:DescribeSecret
+                  - secretsmanager:GetResourcePolicy
+                  - secretsmanager:ListSecrets
+                Resource: '*'
+              - Sid: lambdaPermissions
+                Effect: Allow
+                Action:
+                  - lambda:ListAliases
+                  - lambda:ListFunctions
+                  - lambda:ListFunctionUrlConfigs
+                  - lambda:ListLayers
+                  - lambda:ListLayerVersions
+                  - lambda:ListVersionsByFunction
+                  - lambda:GetAlias
+                  - lambda:GetFunctionConfiguration
+                  - lambda:GetFunctionUrlConfig
+                  - lambda:GetLayerVersion
+                  - lambda:GetLayerVersionPolicy
+                  - lambda:GetPolicy
+                  - lambda:ListTags
+                Resource: '*'
+              - Sid: sqsPermissions
+                Effect: Allow
+                Action:
+                  - sqs:GetQueueAttributes
+                  - sqs:GetQueueUrl
+                  - sqs:ListQueues
+                  - sqs:ListQueueTags
+                Resource: '*'
+              - Sid: snsPermissions
+                Effect: Allow
+                Action:
+                  - sns:ListTopics
+                  - sns:GetDataProtectionPolicy
+                  - sns:GetTopicAttributes
+                  - sns:ListTagsForResource
+                Resource: '*'
+              - Sid: dynamodbPermissions
+                Effect: Allow
+                Action:
+                  - dynamodb:ListTagsOfResource
+                  - dynamodb:ListTables
+                Resource: '*'
+              - Sid: elasticachePermissions
+                Effect: Allow
+                Action:
+                  - elasticache:DescribeCacheClusters
+                  - elasticache:DescribeServerlessCaches
+                  - elasticache:DescribeServerlessCacheSnapshots
+                  - elasticache:DescribeSnapshots
+                  - elasticache:DescribeUsers
+                  - elasticache:ListTagsForResource
+                Resource: '*'
+              - Sid: ssmPermissions
+                Effect: Allow
+                Action:
+                  - ssm:DescribeParameters
+                  - ssm:ListAssociations
+                  - ssm:ListAssociationVersions
+                  - ssm:ListDocumentMetadataHistory
+                  - ssm:ListDocuments
+                  - ssm:ListDocumentVersions
+                  - ssm:ListTagsForResource
+                  - ssm:GetResourcePolicies
+                  - ssm:ListInstanceAssociations
+                  - ssm:DescribeAssociation
+                  - ssm:DescribeAssociationExecutions
+                  - ssm:DescribeAssociationExecutionTargets
+                  - ssm:DescribeAutomationExecutions
+                  - ssm:DescribeDocument
+                  - ssm:DescribeDocumentParameters
+                  - ssm:DescribeDocumentPermission
+                  - ssm:DescribeEffectiveInstanceAssociations
+                  - ssm:DescribeInstanceAssociationsStatus
+                Resource: '*'
+              - Sid: accountPermissions
+                Effect: Allow
+                Action:
+                  - account:GetRegionOptStatus
+                  - account:ListRegions
+                Resource: '*'
+              - Sid: bedrockPermissions
+                Effect: Allow
+                Action:
+                  - bedrock:ListGuardrails
+                  - bedrock:GetGuardrail
+                  - bedrock:GetResourcePolicy
+                  - bedrock:GetAgent
+                  - bedrock:GetAgentActionGroup
+                  - bedrock:GetAgentAlias
+                  - bedrock:GetAgentCollaborator
+                  - bedrock:GetAgentKnowledgeBase
+                  - bedrock:GetAgentMemory
+                  - bedrock:GetAgentVersion
+                  - bedrock:ListEnforcedGuardrailsConfiguration
+                Resource: '*'
+              - Sid: eksPermissions
+                Effect: Allow
+                Action:
+                  - eks:ListAccessEntries
+                  - eks:DescribeAccessEntry
+                  - eks:ListAssociatedAccessPolicies
+                  - eks:ListPodIdentityAssociations
+                  - eks:DescribeNodegroup
+                  - eks:DescribeIdentityProviderConfig
+                  - eks:AccessKubernetesApi
+                  - eks:DescribeCluster
+                  - eks:ListAccessPolicies
+                  - eks:ListClusters
+                  - eks:ListIdentityProviderConfigs
+                  - eks:DescribePodIdentityAssociation
+                Resource: '*'
+              - Sid: eksAccessEntryPermissions
+                Effect: Allow
+                Action:
+                  - eks:CreateAccessEntry
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    'eks:principalArn': '${aws:PrincipalArn}'
+                    'eks:accessEntryType': STANDARD
+                  'Null':
+                    'eks:kubernetesGroups': 'true'
+                    'eks:username': 'true'
+              - Sid: eksAccessPolicyPermissions
+                Effect: Allow
+                Action:
+                  - eks:AssociateAccessPolicy
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    'eks:policyArn': 'arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy'
+                    'eks:principalArn': '${aws:PrincipalArn}'
+              - Sid: SignInManageConsoleAuthorization
+                Effect: Allow
+                Action:
+                  - signin:GetConsoleAuthorizationConfiguration
+                  - signin:PutConsoleAuthorizationConfiguration
+                  - signin:DeleteConsoleAuthorizationConfiguration
+                  - signin:GetResourcePolicy
+                  - signin:ListResourcePermissionStatements
+                  - signin:PutResourcePermissionStatement
+                  - signin:DeleteResourcePermissionStatement
+                Resource: '*'
+
   BlastLogCollectorRole:
+    Condition: IsLogCollectorAccount
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Ref BlastLogCollectorRoleName
@@ -48,6 +408,348 @@ Resources:
               AWS: 'arn:aws:iam::535002890306:role/blast-collector-role'
             Action: 'sts:TagSession'
       Policies:
+        - PolicyName: !Sub '${BlastLogCollectorRoleName}-BasePermissions'
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: organizationsPermissions
+                Effect: Allow
+                Action:
+                  - organizations:ListRoots
+                  - organizations:DescribeOrganization
+                  - organizations:ListAccountsForParent
+                  - organizations:ListOrganizationalUnitsForParent
+                  - organizations:DescribePolicy
+                  - organizations:ListTargetsForPolicy
+                  - organizations:ListPolicies
+                  - organizations:ListParents
+                  - organizations:DescribeEffectivePolicy
+                Resource: '*'
+              - Sid: ec2Permissions
+                Effect: Allow
+                Action:
+                  - ec2:DescribeInstances
+                  - ec2:GetImageBlockPublicAccessState
+                  - ec2:GetEbsEncryptionByDefault
+                  - ec2:GetSnapshotBlockPublicAccessState
+                  - ec2:DescribeRegions
+                  - ec2:GetEbsDefaultKmsKeyId
+                  - ec2:DescribeTags
+                  - ec2:DescribeLaunchTemplates
+                  - autoscaling:DescribeTags
+                  - autoscaling:DescribeLaunchConfigurations
+                Resource: '*'
+              - Sid: iamPermissions
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:GetAccountPasswordPolicy
+                  - iam:ListGroupPolicies
+                  - iam:GetAccessKeyLastUsed
+                  - iam:ListUserPolicies
+                  - iam:ListMFADevices
+                  - iam:GetUserPolicy
+                  - iam:ListGroupsForUser
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListAttachedUserPolicies
+                  - iam:ListAttachedGroupPolicies
+                  - iam:GetGroupPolicy
+                  - iam:GetUser
+                  - iam:ListRolePolicies
+                  - iam:GetRolePolicy
+                  - iam:ListAccessKeys
+                  - iam:ListUsers
+                  - iam:ListRoles
+                  - iam:ListGroups
+                  - iam:GetGroup
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:ListMFADeviceTags
+                  - iam:ListVirtualMFADevices
+                  - iam:GetMFADevice
+                  - iam:ListRoleTags
+                  - iam:ListPolicyTags
+                  - iam:ListUserTags
+                  - iam:GetServiceLastAccessedDetailsWithEntities
+                  - iam:GetServiceLastAccessedDetails
+                  - iam:GenerateServiceLastAccessedDetails
+                Resource: '*'
+              - Sid: s3Permissions
+                Effect: Allow
+                Action:
+                  - s3:GetBucketPublicAccessBlock
+                  - s3:GetEncryptionConfiguration
+                  - s3:GetBucketWebsite
+                  - s3:GetBucketLogging
+                  - s3:GetBucketVersioning
+                  - s3:GetBucketAcl
+                  - s3:GetBucketLocation
+                  - s3:GetBucketPolicy
+                  - s3:GetReplicationConfiguration
+                  - s3:GetAccountPublicAccessBlock
+                  - s3:ListAllMyBuckets
+                  - s3:ListAccessPoints
+                  - s3:ListMultiRegionAccessPoints
+                  - s3:GetAccessPoint
+                  - s3:DescribeMultiRegionAccessPointOperation
+                  - s3:GetAccessPointPolicyStatus
+                  - s3:GetAccessPointPolicy
+                  - s3:GetMultiRegionAccessPointPolicy
+                  - s3:GetMultiRegionAccessPoint
+                  - s3:GetMultiRegionAccessPointPolicyStatus
+                  - s3tables:ListTableBuckets
+                  - s3tables:ListTables
+                  - s3tables:ListTagsForResource
+                  - s3tables:GetTableBucketEncryption
+                  - s3tables:GetTableBucketPolicy
+                  - s3tables:GetTableEncryption
+                  - s3tables:GetTableMetadataLocation
+                  - s3tables:GetTablePolicy
+                  - s3express:ListAccessPointsForDirectoryBuckets
+                  - s3express:ListAllMyDirectoryBuckets
+                  - s3express:GetAccessPoint
+                  - s3express:ListTagsForResource
+                  - s3express:GetBucketPolicy
+                  - s3express:GetEncryptionConfiguration
+                  - s3express:GetAccessPointPolicy
+                Resource: '*'
+              - Sid: vpcPermissions
+                Effect: Allow
+                Action:
+                  - ec2:DescribeInternetGateways
+                  - ec2:DescribeVpcs
+                  - ec2:DescribeVpcPeeringConnections
+                  - ec2:DescribeFlowLogs
+                  - ec2:DescribeVpcEndpoints
+                  - ec2:DescribeSubnets
+                  - ec2:DescribeRouteTables
+                  - ec2:DescribeSecurityGroups
+                  - ec2:DescribeInstanceImageMetadata
+                Resource: '*'
+              - Sid: route53Permissions
+                Effect: Allow
+                Action:
+                  - route53:ListHostedZonesByVPC
+                  - route53:ListHostedZones
+                  - route53:ListResourceRecordSets
+                  - route53:GetHostedZone
+                  - route53:ListVPCAssociationAuthorizations
+                  - route53:ListTagsForResource
+                  - route53:ListTagsForResources
+                  - route53globalresolver:GetHostedZoneAssociation
+                Resource: '*'
+              - Sid: kmsPermissions
+                Effect: Allow
+                Action:
+                  - kms:ListKeys
+                  - kms:ListKeyPolicies
+                  - kms:GetKeyRotationStatus
+                  - kms:ListAliases
+                  - kms:GetKeyPolicy
+                  - kms:DescribeKey
+                  - kms:ListResourceTags
+                Resource: '*'
+              - Sid: rdsPermissions
+                Effect: Allow
+                Action:
+                  - rds:DescribeDBSnapshots
+                  - rds:DescribeExportTasks
+                  - rds:DescribeDBInstances
+                  - rds:DescribeDBClusters
+                  - rds:DescribeDBSnapshotAttributes
+                  - rds:DescribeDBClusterSnapshots
+                  - rds:ListTagsForResource
+                Resource: '*'
+              - Sid: ebsPermissions
+                Effect: Allow
+                Action:
+                  - ec2:DescribeSnapshotAttribute
+                  - ec2:GetEbsEncryptionByDefault
+                  - ec2:DescribeVolumes
+                  - ec2:GetEbsDefaultKmsKeyId
+                  - ec2:DescribeSnapshots
+                  - ec2:GetSnapshotBlockPublicAccessState
+                  - ec2:DescribeLockedSnapshots
+                Resource: '*'
+              - Sid: guarddutyPermissions
+                Effect: Allow
+                Action:
+                  - guardduty:ListMalwareProtectionPlans
+                  - guardduty:ListPublishingDestinations
+                  - guardduty:DescribePublishingDestination
+                  - guardduty:GetMalwareProtectionPlan
+                  - guardduty:GetDetector
+                  - guardduty:ListDetectors
+                Resource: '*'
+              - Sid: ramPermissions
+                Effect: Allow
+                Action:
+                  - ram:GetResourceShares
+                  - ram:ListPrincipals
+                  - ram:ListResources
+                Resource: '*'
+              - Sid: ssoPermissions
+                Effect: Allow
+                Action:
+                  - sso:ListInstances
+                  - sso:ListAccountAssignments
+                  - identitystore:ListUsers
+                  - identitystore:ListGroups
+                  - identitystore:ListGroupMemberships
+                Resource: '*'
+              - Sid: cloudtrailPermissions
+                Effect: Allow
+                Action:
+                  - cloudtrail:GetEventSelectors
+                  - cloudtrail:DescribeTrails
+                Resource: '*'
+              - Sid: secretsmanagerPermissions
+                Effect: Allow
+                Action:
+                  - secretsmanager:DescribeSecret
+                  - secretsmanager:GetResourcePolicy
+                  - secretsmanager:ListSecrets
+                Resource: '*'
+              - Sid: lambdaPermissions
+                Effect: Allow
+                Action:
+                  - lambda:ListAliases
+                  - lambda:ListFunctions
+                  - lambda:ListFunctionUrlConfigs
+                  - lambda:ListLayers
+                  - lambda:ListLayerVersions
+                  - lambda:ListVersionsByFunction
+                  - lambda:GetAlias
+                  - lambda:GetFunctionConfiguration
+                  - lambda:GetFunctionUrlConfig
+                  - lambda:GetLayerVersion
+                  - lambda:GetLayerVersionPolicy
+                  - lambda:GetPolicy
+                  - lambda:ListTags
+                Resource: '*'
+              - Sid: sqsPermissions
+                Effect: Allow
+                Action:
+                  - sqs:GetQueueAttributes
+                  - sqs:GetQueueUrl
+                  - sqs:ListQueues
+                  - sqs:ListQueueTags
+                Resource: '*'
+              - Sid: snsPermissions
+                Effect: Allow
+                Action:
+                  - sns:ListTopics
+                  - sns:GetDataProtectionPolicy
+                  - sns:GetTopicAttributes
+                  - sns:ListTagsForResource
+                Resource: '*'
+              - Sid: dynamodbPermissions
+                Effect: Allow
+                Action:
+                  - dynamodb:ListTagsOfResource
+                  - dynamodb:ListTables
+                Resource: '*'
+              - Sid: elasticachePermissions
+                Effect: Allow
+                Action:
+                  - elasticache:DescribeCacheClusters
+                  - elasticache:DescribeServerlessCaches
+                  - elasticache:DescribeServerlessCacheSnapshots
+                  - elasticache:DescribeSnapshots
+                  - elasticache:DescribeUsers
+                  - elasticache:ListTagsForResource
+                Resource: '*'
+              - Sid: ssmPermissions
+                Effect: Allow
+                Action:
+                  - ssm:DescribeParameters
+                  - ssm:ListAssociations
+                  - ssm:ListAssociationVersions
+                  - ssm:ListDocumentMetadataHistory
+                  - ssm:ListDocuments
+                  - ssm:ListDocumentVersions
+                  - ssm:ListTagsForResource
+                  - ssm:GetResourcePolicies
+                  - ssm:ListInstanceAssociations
+                  - ssm:DescribeAssociation
+                  - ssm:DescribeAssociationExecutions
+                  - ssm:DescribeAssociationExecutionTargets
+                  - ssm:DescribeAutomationExecutions
+                  - ssm:DescribeDocument
+                  - ssm:DescribeDocumentParameters
+                  - ssm:DescribeDocumentPermission
+                  - ssm:DescribeEffectiveInstanceAssociations
+                  - ssm:DescribeInstanceAssociationsStatus
+                Resource: '*'
+              - Sid: accountPermissions
+                Effect: Allow
+                Action:
+                  - account:GetRegionOptStatus
+                  - account:ListRegions
+                Resource: '*'
+              - Sid: bedrockPermissions
+                Effect: Allow
+                Action:
+                  - bedrock:ListGuardrails
+                  - bedrock:GetGuardrail
+                  - bedrock:GetResourcePolicy
+                  - bedrock:GetAgent
+                  - bedrock:GetAgentActionGroup
+                  - bedrock:GetAgentAlias
+                  - bedrock:GetAgentCollaborator
+                  - bedrock:GetAgentKnowledgeBase
+                  - bedrock:GetAgentMemory
+                  - bedrock:GetAgentVersion
+                  - bedrock:ListEnforcedGuardrailsConfiguration
+                Resource: '*'
+              - Sid: eksPermissions
+                Effect: Allow
+                Action:
+                  - eks:ListAccessEntries
+                  - eks:DescribeAccessEntry
+                  - eks:ListAssociatedAccessPolicies
+                  - eks:ListPodIdentityAssociations
+                  - eks:DescribeNodegroup
+                  - eks:DescribeIdentityProviderConfig
+                  - eks:AccessKubernetesApi
+                  - eks:DescribeCluster
+                  - eks:ListAccessPolicies
+                  - eks:ListClusters
+                  - eks:ListIdentityProviderConfigs
+                  - eks:DescribePodIdentityAssociation
+                Resource: '*'
+              - Sid: eksAccessEntryPermissions
+                Effect: Allow
+                Action:
+                  - eks:CreateAccessEntry
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    'eks:principalArn': '${aws:PrincipalArn}'
+                    'eks:accessEntryType': STANDARD
+                  'Null':
+                    'eks:kubernetesGroups': 'true'
+                    'eks:username': 'true'
+              - Sid: eksAccessPolicyPermissions
+                Effect: Allow
+                Action:
+                  - eks:AssociateAccessPolicy
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    'eks:policyArn': 'arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy'
+                    'eks:principalArn': '${aws:PrincipalArn}'
+              - Sid: SignInManageConsoleAuthorization
+                Effect: Allow
+                Action:
+                  - signin:GetConsoleAuthorizationConfiguration
+                  - signin:PutConsoleAuthorizationConfiguration
+                  - signin:DeleteConsoleAuthorizationConfiguration
+                  - signin:GetResourcePolicy
+                  - signin:ListResourcePermissionStatements
+                  - signin:PutResourcePermissionStatement
+                  - signin:DeleteResourcePermissionStatement
+                Resource: '*'
         - PolicyName: !Sub '${BlastLogCollectorRoleName}-S3Access'
           PolicyDocument:
             Version: '2012-10-17'
@@ -78,6 +780,12 @@ Resources:
           - !Ref 'AWS::NoValue'
 
 Outputs:
+  BlastUnitCollectorRoleARN:
+    Condition: IsNotLogCollectorAccount
+    Description: ARN of the Blast Unit Collector IAM Role
+    Value: !GetAtt BlastUnitCollectorRole.Arn
   BlastLogCollectorRoleARN:
-    Description: ARN of the Blast Log Collector IAM Role — provide this to Blast
+    Condition: IsLogCollectorAccount
+    Description: ARN of the Blast Log Collector IAM Role
     Value: !GetAtt BlastLogCollectorRole.Arn
+
