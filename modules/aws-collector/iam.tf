@@ -401,9 +401,9 @@ data "aws_iam_policy_document" "base_permissions" {
     resources = ["*"]
   }
   statement {
-    sid     = "eksAccessEntryPermissions"
-    effect  = "Allow"
-    actions = ["eks:CreateAccessEntry"]
+    sid       = "eksAccessEntryPermissions"
+    effect    = "Allow"
+    actions   = ["eks:CreateAccessEntry"]
     resources = ["*"]
     condition {
       test     = "StringEquals"
@@ -427,9 +427,9 @@ data "aws_iam_policy_document" "base_permissions" {
     }
   }
   statement {
-    sid     = "eksAccessPolicyPermissions"
-    effect  = "Allow"
-    actions = ["eks:AssociateAccessPolicy"]
+    sid       = "eksAccessPolicyPermissions"
+    effect    = "Allow"
+    actions   = ["eks:AssociateAccessPolicy"]
     resources = ["*"]
     condition {
       test     = "StringEquals"

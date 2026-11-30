@@ -16,3 +16,6 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_wrapper: false }
       - run: scripts/e2e_mock.sh terraform
+      - name: modules/aws-collector fmt and validate
+        working-directory: modules/aws-collector
+        run: terraform fmt -check -diff && terraform init -backend=false -input=false && terraform validate

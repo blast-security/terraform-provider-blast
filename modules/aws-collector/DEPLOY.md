@@ -1,6 +1,6 @@
 # Blast Security — Terraform Deployment Guide
 
-This Terraform module deploys the same AWS resources as `blast-role-cf.yaml` and handles the two supported scenarios automatically:
+This Terraform module is the Terraform alternative to the CloudFormation stack in the [AWS Connector guide](https://docs.blast.security/first-steps/connecting-cloud-accounts). It deploys the same AWS resources as `blast-role-cf.yaml` and handles the two supported scenarios automatically:
 
 | Scenario | What gets created |
 |---|---|
@@ -18,7 +18,18 @@ This Terraform module deploys the same AWS resources as `blast-role-cf.yaml` and
 
 ---
 
-## Step 1 — Install Terraform
+## Step 1 — Get the module
+
+```bash
+git clone https://github.com/blast-security/terraform-provider-blast.git
+cd terraform-provider-blast/modules/aws-collector
+```
+
+Run every command below from `modules/aws-collector`. Later, `git pull` gets updates.
+
+---
+
+## Step 2 — Install Terraform
 
 ### macOS (Homebrew)
 ```bash
@@ -44,7 +55,7 @@ terraform version
 
 ---
 
-## Step 2 — Configure AWS credentials
+## Step 3 — Configure AWS credentials
 
 Terraform uses the same credential chain as the AWS CLI.
 
@@ -69,7 +80,7 @@ aws sts get-caller-identity
 
 ---
 
-## Step 3 — Enable trusted access for StackSets (one-time)
+## Step 4 — Enable trusted access for StackSets (one-time)
 
 If you haven't already enabled SERVICE_MANAGED StackSets for your org:
 
@@ -80,11 +91,15 @@ aws organizations enable-aws-service-principal \
 
 ---
 
-## Step 4 — Prepare your variables
+## Step 5 — Prepare your variables
+
+In `modules/aws-collector`:
 
 ```bash
 cp terraform.tfvars.example terraform.tfvars
 ```
+
+`terraform.tfvars` is git-ignored, so your values stay local.
 
 Edit `terraform.tfvars` with your values:
 
@@ -109,7 +124,7 @@ aws organizations list-organizational-units-for-parent \
 
 ---
 
-## Step 5 — Deploy
+## Step 6 — Deploy
 
 ```bash
 # Initialize (downloads providers)
@@ -126,26 +141,49 @@ Type `yes` when prompted. Terraform will display the created role ARNs in output
 
 ---
 
-## Step 6 — Share role ARNs with Blast
+## Step 7 — Add the bucket policy in the Log-Archive account
 
-After `terraform apply` completes, copy the output values and provide them to Blast:
+Terraform runs in the management account, so it can't edit the CloudTrail bucket in the Log-Archive account. S3 needs a bucket policy **and** the role's own permissions; without the bucket policy, log collection fails with `AccessDenied`.
 
-```
-blast_management_unit_collector_role_arn = "arn:aws:iam::111122223333:role/BlastUnitCollectorRole"
-blast_collector_stack_set_id             = "BlastCollectorStackSet:..."
+After the apply, add this statement to the CloudTrail bucket policy (in the Log-Archive account):
+
+```json
+{
+  "Sid": "BlastLogCollectorRead",
+  "Effect": "Allow",
+  "Principal": { "AWS": "<blast_log_collector_role_arn output>" },
+  "Action": ["s3:ListBucket", "s3:GetBucketLocation", "s3:GetObject"],
+  "Resource": ["arn:aws:s3:::<BUCKET_NAME>", "arn:aws:s3:::<BUCKET_NAME>/*"]
+}
 ```
 
-If log-archive = management account, you'll see:
+If the bucket is KMS-encrypted, also allow `kms:Decrypt` for the same role in the KMS key policy. `kms_key_arn` only adds the role-side permission.
+
+---
+
+## Step 8 — Connect in Blast
+
+```bash
+terraform output
 ```
-blast_management_log_collector_role_arn  = "arn:aws:iam::111122223333:role/BlastLogCollectorRole"
-```
+
+In Blast, go to **Settings → Integrations → AWS → Add AWS Organization** and follow [Step 2 of the AWS Connector guide](https://docs.blast.security/first-steps/connecting-cloud-accounts#step-2-—-connect-in-blast). Paste:
+
+| Blast field | Terraform output |
+|---|---|
+| Management account Role ARN | `blast_management_unit_collector_role_arn` (or `blast_management_log_collector_role_arn` when log-archive = management) |
+| Log Collector Role ARN | `blast_log_collector_role_arn` |
+| CloudTrail S3 Bucket ARN | your `bucket_arn` |
+
+The optional write role for org-level security controls is not part of this module. Deploy it as described in [Step 4 of the AWS Connector guide](https://docs.blast.security/first-steps/connecting-cloud-accounts#step-4-—-enable-write-permissions-for-org-level-security-controls-optional).
 
 ---
 
 ## Updating
 
-To apply changes (e.g., adding a new OU):
+To apply changes (e.g., adding a new OU), from `modules/aws-collector`:
 ```bash
+git pull         # get the latest module version
 terraform plan   # review changes
 terraform apply
 ```
@@ -163,7 +201,7 @@ terraform destroy
 ## File layout
 
 ```
-blast-terraform/
+terraform-provider-blast/modules/aws-collector/
 ├── main.tf                   # Provider and account identity
 ├── variables.tf              # Input variables
 ├── locals.tf                 # Computed locals (conditions)
