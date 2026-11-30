@@ -1,0 +1,13 @@
+# ── Required ───────────────────────────────────────────────────────────────────
+external_id              = "YOUR_BLAST_EXTERNAL_ID"
+log_archive_account_id   = "123456789012"   # 12-digit AWS account ID of the log-archive account
+bucket_arn               = "arn:aws:s3:::your-cloudtrail-bucket"
+organizational_unit_id   = "r-xxxx"         # Root: r-xxxx  |  OU: ou-xxxx-xxxxxxxx
+
+# ── Optional ───────────────────────────────────────────────────────────────────
+kms_key_arn              = ""               # Leave empty if CloudTrail logs are not KMS-encrypted
+deployment_region        = "us-east-1"
+
+# ── Role names (change only if your org has naming conventions) ────────────────
+blast_unit_collector_role_name = "BlastUnitCollectorRole"
+blast_log_collector_role_name  = "BlastLogCollectorRole"

@@ -1,0 +1,83 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Blast Security - Member Account Role (deployed by StackSet).
+  Creates BlastLogCollectorRole with read-only S3 access to the CloudTrail bucket
+  and optional KMS access.
+
+Parameters:
+
+  ExternalId:
+    Type: String
+    Description: ExternalId provided by Blast Security to secure AssumeRole calls
+
+  BlastLogCollectorRoleName:
+    Type: String
+    Default: 'BlastLogCollectorRole'
+    Description: IAM role name for the Blast Log Collector
+
+  BucketArn:
+    Type: String
+    Description: ARN of the CloudTrail S3 bucket in the log-archive account
+
+  KmsKeyArn:
+    Type: String
+    Default: ''
+    Description: ARN of the KMS key encrypting CloudTrail logs (leave blank if none)
+
+Conditions:
+  HasKmsKey: !Not [!Equals [!Ref KmsKeyArn, '']]
+
+Resources:
+
+  BlastLogCollectorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref BlastLogCollectorRoleName
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: 'arn:aws:iam::535002890306:role/blast-collector-role'
+            Action: 'sts:AssumeRole'
+            Condition:
+              StringEquals:
+                'sts:ExternalId': !Ref ExternalId
+          - Effect: Allow
+            Principal:
+              AWS: 'arn:aws:iam::535002890306:role/blast-collector-role'
+            Action: 'sts:TagSession'
+      Policies:
+        - PolicyName: !Sub '${BlastLogCollectorRoleName}-S3Access'
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: s3ListPermissions
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                  - s3:GetBucketLocation
+                Resource: !Ref BucketArn
+              - Sid: s3ObjectAccess
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${BucketArn}/*'
+        - !If
+          - HasKmsKey
+          - PolicyName: !Sub '${BlastLogCollectorRoleName}-KMSAccess'
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Sid: KMSDecryptLogs
+                  Effect: Allow
+                  Action:
+                    - kms:Decrypt
+                    - kms:GenerateDataKey
+                    - kms:DescribeKey
+                  Resource: !Ref KmsKeyArn
+          - !Ref 'AWS::NoValue'
+
+Outputs:
+  BlastLogCollectorRoleARN:
+    Description: ARN of the Blast Log Collector IAM Role — provide this to Blast
+    Value: !GetAtt BlastLogCollectorRole.Arn
