@@ -1,6 +1,7 @@
 # ══════════════════════════════════════════════════════════════════════════════
 # CloudFormation StackSet — deploys BlastLogCollectorRole to the log-archive
-# account (member accounts in the OU), excluding the management account.
+# account and BlastUnitCollectorRole to every other member account in the OU,
+# excluding the management account.
 # Only deployed when log-archive account ≠ management account.
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -13,7 +14,7 @@ resource "aws_cloudformation_stack_set" "blast_collector" {
   count = local.log_archive_is_management_account ? 0 : 1
 
   name             = "BlastCollectorStackSet"
-  description      = "Deploys BlastLogCollectorRole to the Blast log-archive account"
+  description      = "Deploys Blast collector roles to member accounts (BlastLogCollectorRole in log-archive)"
   permission_model = "SERVICE_MANAGED"
   template_body    = local.stackset_template
 
@@ -47,14 +48,14 @@ resource "aws_cloudformation_stack_set" "blast_collector" {
 resource "aws_cloudformation_stack_set_instance" "blast_collector" {
   count = local.log_archive_is_management_account ? 0 : 1
 
-  stack_set_name             = aws_cloudformation_stack_set.blast_collector[0].name
-  stack_set_instance_region  = var.deployment_region
+  stack_set_name            = aws_cloudformation_stack_set.blast_collector[0].name
+  stack_set_instance_region = var.deployment_region
 
   deployment_targets {
     organizational_unit_ids = [var.organizational_unit_id]
     # Exclude management account — SERVICE_MANAGED cannot deploy into it
-    account_filter_type     = "DIFFERENCE"
-    accounts                = [data.aws_caller_identity.current.account_id]
+    account_filter_type = "DIFFERENCE"
+    accounts            = [data.aws_caller_identity.current.account_id]
   }
 
   operation_preferences {

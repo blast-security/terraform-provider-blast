@@ -43,6 +43,12 @@ Create the client ID and secret in Blast under **Settings → Access Keys**.
 The two task-backed resources support `delivery_mode = "task"` (default) or `"open_pr"`. **Direct deploy is out of scope** because the API doesn't expose it.
 For full docs, see [`docs/`](docs/). For a working config covering every resource and data source, see [`examples/complete`](examples/complete/main.tf).
 
+## Modules
+
+| Module | What it does |
+|---|---|
+| [`modules/aws-collector`](modules/aws-collector/) | Deploys the IAM roles that connect an AWS Organization to Blast (Terraform alternative to the CloudFormation onboarding stack). See [DEPLOY.md](modules/aws-collector/DEPLOY.md). |
+
 ## Developing
 
 Requires Go 1.23+ and Terraform 1.5+ (or OpenTofu).
