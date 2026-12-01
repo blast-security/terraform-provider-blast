@@ -242,11 +242,17 @@ now rules, most of them enforced by tests. The agent's prompt is `.github/sync-a
 | New/updated data source for an object in the policy | yes (draft PR) | review |
 | New or changed attribute on a resource | draft PR only | product decision (`needs-product-signoff`) |
 | New resource, or a resource for an object not `approved` in the policy | **no** | product decision in `terraform-sync-policy.json` first |
-| Edit `terraform-sync-policy.json`, `lintExempt`, `knownViolations` | **no** | CODEOWNERS |
+| Edit `terraform-sync-policy.json`, `AGENTS.md`, `.github/`, `modules/`, or add `lintExempt` / `knownViolations` entries | **no** (the job undoes it and fails) | CODEOWNERS |
 | Release / tag | **no** | maintainer |
 
 Data sources and resources go in separate PRs. Bot PRs are opened as drafts with the `needs-product-signoff` label when
 they touch a resource.
+
+The sync runs only in its CI workflow, as the `blast-ci-user` account. Never run it from a laptop or push to a `sync/*`
+branch by hand: fix things in review commits on the PR instead.
+
+After a merge to `main` that changes `docs/`, `CHANGELOG.md` or `modules/`, a docs job opens (or updates) a PR in
+`blast-docs` with the matching guide changes. A maintainer reviews it and merges it when the release is on the Registry.
 
 **Lessons-learned checklist (each item caused a real bug)**
 
@@ -269,6 +275,7 @@ they touch a resource.
 | 15 | Any new or changed attribute on a resource is a product decision, even when it fixes a bug: list it under "Needs a product decision" with what it does and the alternatives, label `needs-product-signoff`, keep the PR a draft. | review |
 | 16 | CHANGELOG: changes to a resource that is not released yet go into its feature entry, not "Bug fixes". | review |
 | 17 | Data sources, resources and tooling go in separate PRs. Tooling is what all types share: guard tests, CI, `AGENTS.md`, `.github/`, the e2e script's shared parts. A data source or resource PR still adds the mock endpoints, e2e steps, docs and examples for its own types. | sync workflow (one PR per kind) + review |
+| 18 | Every safety claim in a PR description or the docs ("is refused", "is protected", "makes no API call") has an e2e step that tries to break it. A claim nobody tried to break is a guess: a docs sentence said later console changes were protected, and they were not. | review + e2e |
 
 `TestSchemaLint` has two lists. `knownViolations` holds bugs already on `main` and tracked for a fix; it may only shrink
 (an entry that stops firing fails the test). `lintExempt` holds attributes the lint cannot judge, with a reason (only

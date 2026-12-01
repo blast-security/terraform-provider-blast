@@ -57,6 +57,8 @@ Apply the checklist in AGENTS.md section 11 item by item. The ones that caused r
   -> import with `<id>` and `<project_id>/<id>` -> plan clean -> empty-value cases (`= []`, `= {}`) -> destroy.
 - Run and paste the result summary in the PR: `go vet ./...`, `go test ./...`, `scripts/e2e_mock.sh terraform`.
   `go test` includes the guard tests (`policy_test.go`, `schema_lint_test.go`). Do not weaken or skip a test to get green.
+- Every safety claim you write in the docs or the PR description ("is refused", "is protected", "makes no API call")
+  needs an e2e step that tries to break it. If you cannot write that step, do not make the claim.
 - If you cannot make a check pass, stop, leave the PR as a draft and explain what is failing and why.
 
 Scripts: never pipe into `grep -q` (under `pipefail` a passing check fails at random). Write the output to a file and
@@ -68,7 +70,7 @@ grep the file. Run `scripts/e2e_mock.sh terraform` three times; it must pass eve
   a resource that is not released yet go into its feature entry, not "Bug fixes".
 - Data sources, resources and tooling go in separate PRs. A sync PR holds only data sources or only resources. It adds
   the mock endpoints, e2e steps, docs and examples for its own types, and never changes shared tooling (guard tests, CI,
-  `AGENTS.md`, `.github/`): the workflow rejects that. The workflow opens the PR as a draft and adds the label
+  `AGENTS.md`, `.github/`) or `modules/`: the workflow rejects that. The workflow opens the PR as a draft and adds the label
   `needs-product-signoff` when it adds or changes a resource.
 - Fill in `.github/pull_request_template.md`. List anything you were unsure about; reviewers prefer a short honest list
   to a confident summary.
