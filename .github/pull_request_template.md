@@ -31,7 +31,13 @@ needs-product-signoff label and stays a draft); anything you think the policy ge
 - [ ] Safety opt-outs are scoped to what they name or to one apply, or documented "remove after use" (item 14)
 - [ ] CHANGELOG: changes to an unreleased resource are in its feature entry, not "Bug fixes" (item 16)
 - [ ] No `| grep -q` in scripts; `scripts/e2e_mock.sh` passed three times in a row (item 12)
+- [ ] Every safety claim in this PR or its docs has an e2e step that tries to break it (item 18)
 - [ ] No secrets, state, tenant IDs or internal details (public repo)
+
+## Docs PR
+
+<!-- Changes to docs/, CHANGELOG.md or modules/ get a blast-docs PR automatically after merge. Link it here if one is
+already open, or write "automatic after merge" or "none". -->
 
 ## Test output
 
