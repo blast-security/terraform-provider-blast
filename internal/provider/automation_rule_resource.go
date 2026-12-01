@@ -211,8 +211,8 @@ func (r *automationRuleResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
 				Description: "Console changes (names from unmanaged_actions or other_slack_channels) that an update may delete. " +
 					"An update replaces the whole rule, so without this the plan fails when the rule has console changes. " +
-					"Only the names listed may be deleted; anything added in the console later is still protected. Setting " +
-					"or changing this alone makes no API call. Remove it after use.",
+					"Remove it right after the apply that uses it: items are matched by name, so a webhook or channel with " +
+					"the same name added later would also be deleted. Setting or changing this alone makes no API call.",
 			},
 			"created_at":  schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"created_by":  schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},

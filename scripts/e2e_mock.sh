@@ -179,6 +179,15 @@ perl -pi -e 's/delete_console_changes = \["WEBHOOK"\]/delete_console_changes = [
 grep -qE 'unmanaged_actions += \[\]' state.txt || { cat state.txt; echo "FAIL: console actions still present"; exit 1; }
 echo "ok: with both named, the update goes through and removes them"
 
+# Names, not instances: while the list stays, a same-named change added later is deleted too (why
+# the docs say to remove the list right after the apply that uses it).
+curl -sf -X POST -H "Authorization: Bearer mock-token" "$BLAST_API_URL/api/v1/external/_mock/automations/$RULE/console-changes" >/dev/null
+edit 's/see the console \(v2\)/see the console (v3)/'
+"$TF" apply -auto-approve -no-color >/dev/null; expect_clean
+"$TF" state show -no-color blast_automation_rule.blocked_to_channel > state.txt
+grep -qE 'unmanaged_actions += \[\]' state.txt || { cat state.txt; echo "FAIL: a later same-named console change was kept"; exit 1; }
+echo "ok: a later same-named console change is deleted while the list stays (documented)"
+
 # Removing the list afterwards is Terraform-only too.
 before=$(puts)
 perl -0pi -e 's/  delete_console_changes = \[[^\]]*\]\n//' main.tf

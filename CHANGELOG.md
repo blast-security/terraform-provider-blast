@@ -1,4 +1,4 @@
-## 0.3.0 (Unreleased)
+## 0.3.0 (December 1, 2026)
 
 FEATURES:
 
@@ -12,7 +12,7 @@ BUG FIXES:
 
 * `blast_exclusion`, `blast_guardrail_deployment`, `blast_security_control_change`: a resource is replaced only when its effective project changes. Previously, importing by bare ID and then setting `project_id` (or writing out the provider's project explicitly) planned a destroy and re-create.
 
-## 0.2.0 (Unreleased)
+## 0.2.0 (November 2, 2026)
 
 FEATURES:
 
