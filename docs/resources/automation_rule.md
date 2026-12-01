@@ -75,7 +75,7 @@ An update sends the whole rule (`PUT`), so it would remove anything this resourc
   delete_console_changes = ["WEBHOOK", "sec-oncall"] # remove after the apply
 ```
 
-Only the names listed may be deleted; anything added in the console later is still protected. Setting or changing `delete_console_changes` on its own makes no API call: it only allows the next update you make to delete those.
+Remove `delete_console_changes` right after the apply that uses it. Items are matched by name, so a webhook or channel with the same name added later would also be deleted. Setting or changing `delete_console_changes` on its own makes no API call: it only allows the next update you make to delete those.
 
 ## Empty values
 
