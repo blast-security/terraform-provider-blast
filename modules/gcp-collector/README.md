@@ -8,6 +8,7 @@ Terraform equivalent of `onboard.sh`. It connects **one** GCP organization to Bl
 | `--host-project` | `host_project` |
 | `--pubsub-topic` | `pubsub_topic` |
 | `--log-bucket` | `log_bucket` |
+| _(manual topic + sink steps in the docs)_ | `create_audit_log_pipeline = true` |
 | `--name-prefix` | `name_prefix` |
 | `--skip-apis` | `enable_apis = false` |
 | `--blast-aws-account-id` / `--blast-aws-role-name` | `blast_aws_account_id` / `blast_aws_role_name` |
@@ -35,9 +36,10 @@ On the organization, these read-only roles are granted to the SA:
 | `roles/iam.organizationRoleViewer` | Custom role definitions |
 | `roles/resourcemanager.tagViewer` | Tags used in IAM / deny / org-policy conditions |
 
-Optional:
+Optional, choose one audit-log path:
 
-- `pubsub_topic`: a **dedicated** pull subscription (`<prefix>-audit-logs`, 7-day retention, never expires) in the topic's project, plus `roles/pubsub.subscriber` on that subscription only.
+- `create_audit_log_pipeline = true`: the module creates a topic in the host project (`<prefix>-audit-logs-topic`), an org-level log sink (`<prefix>-audit-logs-sink`, all children, filter `logName:"cloudaudit.googleapis.com"`) and the sink's publisher grant on the topic. It then subscribes Blast to it as below. Needs **Logs Configuration Writer** (`roles/logging.configWriter`) on the org.
+- `pubsub_topic`: use your existing topic instead. Blast gets a **dedicated** pull subscription (`<prefix>-audit-logs`, 7-day retention, never expires) in the topic's project, plus `roles/pubsub.subscriber` on that subscription only.
 - `log_bucket`: `roles/storage.objectViewer` on that bucket only.
 
 All IAM uses additive `*_iam_member` resources. The module never overwrites existing org, project, bucket or subscription policies.

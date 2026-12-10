@@ -37,6 +37,34 @@ variable "pubsub_topic" {
   }
 }
 
+variable "create_audit_log_pipeline" {
+  description = <<-EOT
+    Create the audit-log path for you: a Pub/Sub topic in the host project, an
+    org-level log sink (all children) routing Cloud Audit Logs to it, and the
+    sink's publisher grant. Mutually exclusive with pubsub_topic.
+  EOT
+  type        = bool
+  default     = false
+}
+
+variable "audit_log_topic_name" {
+  description = "Topic name used when create_audit_log_pipeline = true. Defaults to <name_prefix>-audit-logs-topic."
+  type        = string
+  default     = null
+}
+
+variable "audit_log_sink_name" {
+  description = "Org-level sink name used when create_audit_log_pipeline = true. Defaults to <name_prefix>-audit-logs-sink."
+  type        = string
+  default     = null
+}
+
+variable "audit_log_filter" {
+  description = "Log filter for the org sink. The default matches every audit log type (Admin Activity, System Event, Policy Denied, and Data Access when enabled)."
+  type        = string
+  default     = "logName:\"cloudaudit.googleapis.com\""
+}
+
 variable "log_bucket" {
   description = "Name (without gs://) of your EXISTING audit-log GCS bucket. Grants bucket-scoped roles/storage.objectViewer. Null = skip."
   type        = string

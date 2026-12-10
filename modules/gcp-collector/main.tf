@@ -16,8 +16,15 @@ locals {
   # attribute mapping strips the session name so the condition pins the role.
   role_arn = "arn:aws:sts::${var.blast_aws_account_id}:assumed-role/${var.blast_aws_role_name}"
 
-  pubsub_enabled      = var.pubsub_topic != null
-  pubsub_sub_project  = local.pubsub_enabled ? split("/", var.pubsub_topic)[1] : null
+  create_pipeline = var.create_audit_log_pipeline
+  topic_name      = coalesce(var.audit_log_topic_name, "${var.name_prefix}-audit-logs-topic")
+  sink_name       = coalesce(var.audit_log_sink_name, "${var.name_prefix}-audit-logs-sink")
+
+  # The topic Blast subscribes to: one you pass in, or the one this module creates.
+  effective_topic = local.create_pipeline ? "projects/${var.host_project}/topics/${local.topic_name}" : var.pubsub_topic
+
+  pubsub_enabled      = local.effective_topic != null
+  pubsub_sub_project  = local.pubsub_enabled ? split("/", local.effective_topic)[1] : null
   pubsub_sub_name     = "${var.name_prefix}-audit-logs"
   log_bucket_enabled  = var.log_bucket != null
 
@@ -33,6 +40,7 @@ locals {
       "storage.googleapis.com",
     ],
     local.pubsub_enabled ? ["pubsub.googleapis.com"] : [],
+    local.create_pipeline ? ["logging.googleapis.com"] : [],
   )
 
   # principalSet keyed on the same attribute.aws_role the provider condition pins.
@@ -41,6 +49,13 @@ locals {
 
 data "google_project" "host" {
   project_id = var.host_project
+
+  lifecycle {
+    precondition {
+      condition     = !(var.create_audit_log_pipeline && var.pubsub_topic != null)
+      error_message = "Set either pubsub_topic (use your existing topic) or create_audit_log_pipeline = true (module creates one), not both."
+    }
+  }
 }
 
 # --- 1. Required APIs on the host project -------------------------------------
@@ -142,7 +157,37 @@ resource "google_storage_bucket_iam_member" "log_bucket_read" {
   member = "serviceAccount:${google_service_account.collector.email}"
 }
 
-# --- 9. Optional: dedicated Pub/Sub pull subscription -------------------------
+# --- 9a. Optional: create the audit-log pipeline (topic + org sink) -----------
+resource "google_pubsub_topic" "audit_logs" {
+  count = local.create_pipeline ? 1 : 0
+
+  project = var.host_project
+  name    = local.topic_name
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_logging_organization_sink" "audit_logs" {
+  count = local.create_pipeline ? 1 : 0
+
+  org_id           = var.org_id
+  name             = local.sink_name
+  destination      = "pubsub.googleapis.com/${google_pubsub_topic.audit_logs[0].id}"
+  filter           = var.audit_log_filter
+  include_children = true
+}
+
+# Let the sink's writer identity publish to the topic.
+resource "google_pubsub_topic_iam_member" "sink_publisher" {
+  count = local.create_pipeline ? 1 : 0
+
+  project = var.host_project
+  topic   = google_pubsub_topic.audit_logs[0].name
+  role    = "roles/pubsub.publisher"
+  member  = google_logging_organization_sink.audit_logs[0].writer_identity
+}
+
+# --- 9b. Optional: dedicated Pub/Sub pull subscription ------------------------
 # You own the topic (fed by your audit-log sink). Pub/Sub splits delivery across
 # a topic's subscriptions, so Blast gets its OWN subscription — sharing one would
 # drop messages. Never expires; keeps a 7-day backlog.
@@ -151,7 +196,7 @@ resource "google_pubsub_subscription" "audit_logs" {
 
   project = local.pubsub_sub_project
   name    = local.pubsub_sub_name
-  topic   = var.pubsub_topic
+  topic   = local.create_pipeline ? google_pubsub_topic.audit_logs[0].id : var.pubsub_topic
 
   message_retention_duration = "604800s" # 7d
 

@@ -16,6 +16,10 @@ variable "pubsub_topic" {
   type    = string
   default = null
 }
+variable "create_audit_log_pipeline" {
+  type    = bool
+  default = false
+}
 variable "log_bucket" {
   type    = string
   default = null
@@ -29,6 +33,10 @@ module "blast_gcp_collector" {
   host_project = var.host_project
   pubsub_topic = var.pubsub_topic # e.g. "projects/acme-logging/topics/acme-audit-logs"
   log_bucket   = var.log_bucket   # optional
+
+  # No audit-log topic yet? Leave pubsub_topic null and let the module create
+  # the topic + org-level sink instead:
+  create_audit_log_pipeline = var.create_audit_log_pipeline
 }
 
 output "blast_connection" {

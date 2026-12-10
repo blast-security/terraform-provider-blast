@@ -53,3 +53,13 @@ output "host_project_number" {
   description = "Host project number."
   value       = data.google_project.host.number
 }
+
+output "audit_log_topic" {
+  description = "Topic Blast's subscription reads from (the one you passed in, or the one the module created)."
+  value       = local.effective_topic
+}
+
+output "audit_log_sink_writer_identity" {
+  description = "Writer identity of the org sink the module created (null if create_audit_log_pipeline = false)."
+  value       = local.create_pipeline ? google_logging_organization_sink.audit_logs[0].writer_identity : null
+}
