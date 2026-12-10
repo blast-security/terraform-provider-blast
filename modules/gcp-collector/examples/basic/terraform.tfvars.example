@@ -1,0 +1,4 @@
+org_id       = "123456789012"
+host_project = "acme-logging"
+pubsub_topic = "projects/acme-logging/topics/acme-audit-logs"
+# log_bucket = "acme-audit-logs-bucket"
