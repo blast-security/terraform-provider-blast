@@ -5,7 +5,9 @@ The `blast-security/blast` provider manages [Blast Security](https://blast.secur
 > **Preview.** Resource names and arguments may change before 1.0.
 
 * Documentation: [docs.blast.security](https://docs.blast.security/guides/blast-platform/api/terraform-provider) and [`docs/`](docs/)
-* Registry: [registry.terraform.io/providers/blast-security/blast](https://registry.terraform.io/providers/blast-security/blast)
+* Terraform Registry: [registry.terraform.io/providers/blast-security/blast](https://registry.terraform.io/providers/blast-security/blast)
+* OpenTofu Registry: [search.opentofu.org/provider/blast-security/blast](https://search.opentofu.org/provider/blast-security/blast/latest). Same `source = "blast-security/blast"`; `tofu init` installs and verifies it.
+* Bugs and requests: [GitHub Issues](https://github.com/blast-security/terraform-provider-blast/issues)
 
 ## Usage
 
@@ -14,7 +16,7 @@ terraform {
   required_providers {
     blast = {
       source  = "blast-security/blast"
-      version = "~> 0.2"
+      version = "~> 0.4"
     }
   }
 }
