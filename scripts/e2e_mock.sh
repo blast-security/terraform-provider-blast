@@ -206,6 +206,29 @@ grep -q "blocked_with_exclusion_requests must be replaced" plan.out || { cat pla
 echo "ok: a real project change still replaces"
 edit 's/\n  project_id = "prj-e2e"//; s/^  project_id = "prj-e2e"\n//'
 
+step "automation rules: the data source reports what the resource stores (defaults are null)"
+cat > ds.tf <<'TF'
+data "blast_automation_rule" "copy" {
+  id = blast_automation_rule.blocked_to_channel.id
+}
+output "ds_slack" { value = data.blast_automation_rule.copy.slack }
+output "res_slack" { value = blast_automation_rule.blocked_to_channel.slack }
+output "ds_operator" { value = coalesce(data.blast_automation_rule.copy.conditions.security_control_ids.operator, "<null>") }
+TF
+"$TF" apply -auto-approve -no-color >/dev/null
+# The resource keeps the configured "#sec-alerts"; the API (and data source) says "sec-alerts". Both plan clean.
+[ "$("$TF" output -json ds_slack | tr -d '#')" = "$("$TF" output -json res_slack | tr -d '#')" ] || { "$TF" output; echo "FAIL: data source slack differs from the resource"; exit 1; }
+[ "$("$TF" output -raw ds_operator)" = "<null>" ] || { "$TF" output; echo "FAIL: default operator should be null in the data source"; exit 1; }
+echo "ok: data source and resource agree"
+rm ds.tf; "$TF" apply -auto-approve -no-color >/dev/null
+
+step "automation rules: reads survive 502/504 from an overloaded API (retries)"
+curl -sf -X POST -H "Authorization: Bearer mock-token" "$BLAST_API_URL/api/v1/external/_mock/fail-next-gets?status=502&count=3" >/dev/null
+expect_clean
+curl -sf -X POST -H "Authorization: Bearer mock-token" "$BLAST_API_URL/api/v1/external/_mock/fail-next-gets?status=504&count=2" >/dev/null
+expect_clean
+grep -c "mock: injected" "$WORK/mock.log" | xargs echo "ok: plans stayed clean through injected failures:"
+
 step "automation rules: destroy"
 "$TF" destroy -auto-approve -no-color >/dev/null
 grep -c "DELETE /api/v1/external/automations/" "$WORK/mock.log" | xargs echo "ok: automation DELETE calls:"

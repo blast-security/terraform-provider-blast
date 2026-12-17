@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +34,20 @@ type Config struct {
 	ProjectID    string // default x-project-id; empty = "All Cloud Units"
 	UserAgent    string
 	HTTPClient   *http.Client
+
+	// MaxParallel caps concurrent API requests from this provider instance (0 = DefaultMaxParallel).
+	MaxParallel int
+	// MaxRetries is how often a request is retried after 429/502/503/504 or a network error
+	// (0 = DefaultMaxRetries, negative = never).
+	MaxRetries int
+	// RetryWaitMin is the first backoff wait (0 = 1s). Tests set it low.
+	RetryWaitMin time.Duration
 }
+
+const (
+	DefaultMaxParallel = 4
+	DefaultMaxRetries  = 4
+)
 
 // DefaultProjectID returns the provider-level project ID ("" means all cloud units).
 func (c *Client) DefaultProjectID() string {
@@ -46,6 +61,7 @@ func (c *Client) DefaultProjectID() string {
 type Client struct {
 	cfg  Config
 	http *http.Client
+	sem  chan struct{}
 
 	mu     sync.Mutex
 	token  string
@@ -85,7 +101,16 @@ func New(cfg Config) (*Client, error) {
 	if hc == nil {
 		hc = &http.Client{Timeout: 60 * time.Second}
 	}
-	return &Client{cfg: cfg, http: hc}, nil
+	if cfg.MaxParallel <= 0 {
+		cfg.MaxParallel = DefaultMaxParallel
+	}
+	if cfg.MaxRetries == 0 {
+		cfg.MaxRetries = DefaultMaxRetries
+	}
+	if cfg.RetryWaitMin <= 0 {
+		cfg.RetryWaitMin = time.Second
+	}
+	return &Client{cfg: cfg, http: hc, sem: make(chan struct{}, cfg.MaxParallel)}, nil
 }
 
 type tokenResponse struct {
@@ -181,37 +206,68 @@ func (c *Client) Do(ctx context.Context, method, path string, opts RequestOption
 		u += "?" + opts.Query.Encode()
 	}
 
-	var body io.Reader
+	var payload []byte
 	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
+		if payload, err = json.Marshal(in); err != nil {
 			return err
 		}
-		body = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, u, body)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+tok)
-	req.Header.Set("Accept", "application/json")
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if c.cfg.UserAgent != "" {
-		req.Header.Set("User-Agent", c.cfg.UserAgent)
 	}
 	project := opts.ProjectID
 	if project == "" {
 		project = c.cfg.ProjectID
 	}
-	if project != "" && !opts.NoProject {
-		req.Header.Set(projectHeader, project)
-	}
 
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("blast api: %s %s: %w", method, path, err)
+	var resp *http.Response
+	for attempt := 0; ; attempt++ {
+		var body io.Reader
+		if payload != nil {
+			body = bytes.NewReader(payload)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, u, body)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("Accept", "application/json")
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if c.cfg.UserAgent != "" {
+			req.Header.Set("User-Agent", c.cfg.UserAgent)
+		}
+		if project != "" && !opts.NoProject {
+			req.Header.Set(projectHeader, project)
+		}
+
+		if err := c.acquire(ctx); err != nil {
+			return err
+		}
+		resp, err = c.http.Do(req)
+		c.release()
+
+		retryable := err != nil && ctx.Err() == nil
+		if err == nil {
+			retryable = retryableStatus(method, resp.StatusCode)
+		}
+		if !retryable || attempt >= c.cfg.MaxRetries {
+			if err != nil {
+				return fmt.Errorf("blast api: %s %s: %w", method, path, err)
+			}
+			break
+		}
+		wait := backoff(c.cfg.RetryWaitMin, attempt)
+		if resp != nil {
+			if ra := retryAfter(resp.Header.Get("Retry-After")); ra > 0 {
+				wait = ra
+			}
+			_, _ = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
 	}
 	defer resp.Body.Close()
 	respBody, _ := io.ReadAll(resp.Body)
@@ -237,4 +293,56 @@ func Paginate(ctx context.Context, max int, fetch func(page int) (n int, totalPa
 			return nil
 		}
 	}
+}
+
+// acquire takes one of the MaxParallel request slots.
+func (c *Client) acquire(ctx context.Context) error {
+	if c.sem == nil {
+		return nil
+	}
+	select {
+	case c.sem <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *Client) release() {
+	if c.sem != nil {
+		<-c.sem
+	}
+}
+
+// retryableStatus: 429 and 503 mean the request was not processed, so every method retries.
+// 502 and 504 may come after the server acted, so only idempotent methods retry them.
+func retryableStatus(method string, code int) bool {
+	switch code {
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		return true
+	case http.StatusBadGateway, http.StatusGatewayTimeout:
+		return method != http.MethodPost && method != http.MethodPatch
+	}
+	return false
+}
+
+// backoff doubles from min (1s, 2s, 4s, 8s ...), capped at 30s, plus up to 25% jitter.
+func backoff(min time.Duration, attempt int) time.Duration {
+	d := min << attempt
+	if d > 30*time.Second || d <= 0 {
+		d = 30 * time.Second
+	}
+	return d + time.Duration(rand.Int63n(int64(d)/4+1))
+}
+
+// retryAfter parses a Retry-After header in seconds; 0 if absent or invalid. Capped at 60s.
+func retryAfter(h string) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(h))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	if n > 60 {
+		n = 60
+	}
+	return time.Duration(n) * time.Second
 }

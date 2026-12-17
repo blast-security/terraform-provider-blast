@@ -1,0 +1,11 @@
+name: Feature request
+description: A resource, data source or argument you need
+labels: ["enhancement", "customer-reported"]
+body:
+  - type: textarea
+    id: need
+    attributes: { label: What do you want to manage with Terraform, and why? }
+    validations: { required: true }
+  - type: textarea
+    id: example
+    attributes: { label: How you'd like to write it (optional), render: hcl }

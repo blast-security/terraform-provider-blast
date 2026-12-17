@@ -53,6 +53,7 @@ type automationRuleDSModel struct {
 	Slack            types.Object `tfsdk:"slack"`
 	Jira             types.Object `tfsdk:"jira"`
 	UnmanagedActions types.List   `tfsdk:"unmanaged_actions"`
+	OtherChannels    types.List   `tfsdk:"other_slack_channels"`
 	CreatedAt        types.String `tfsdk:"created_at"`
 	CreatedBy        types.String `tfsdk:"created_by"`
 	ModifiedAt       types.String `tfsdk:"modified_at"`
@@ -73,7 +74,9 @@ func (d *automationRuleDataSource) Schema(_ context.Context, _ datasource.Schema
 		},
 	}
 	resp.Schema = schema.Schema{
-		Description: "Look up a single automation rule by ID.",
+		Description: "Look up a single automation rule by ID. Values are shown exactly as blast_automation_rule stores them: " +
+			"settings left at the API default (operator EQUAL, false, 180 days) or unset are null, so a configuration copied from " +
+			"this data source plans no changes after an import.",
 		Attributes: map[string]schema.Attribute{
 			"id":         schema.StringAttribute{Required: true},
 			"project_id": schema.StringAttribute{Optional: true, Description: "Blast project ID. Overrides the provider default."},
@@ -110,10 +113,12 @@ func (d *automationRuleDataSource) Schema(_ context.Context, _ datasource.Schema
 				},
 			},
 			"unmanaged_actions": schema.ListAttribute{Computed: true, ElementType: types.StringType},
-			"created_at":        schema.StringAttribute{Computed: true},
-			"created_by":        schema.StringAttribute{Computed: true},
-			"modified_at":       schema.StringAttribute{Computed: true},
-			"modified_by":       schema.StringAttribute{Computed: true},
+			"other_slack_channels": schema.ListAttribute{Computed: true, ElementType: types.StringType,
+				Description: "Further Slack channels set in the console (blast_automation_rule manages only slack.channel)."},
+			"created_at":  schema.StringAttribute{Computed: true},
+			"created_by":  schema.StringAttribute{Computed: true},
+			"modified_at": schema.StringAttribute{Computed: true},
+			"modified_by": schema.StringAttribute{Computed: true},
 		},
 	}
 }
@@ -122,20 +127,6 @@ func (d *automationRuleDataSource) Configure(_ context.Context, req datasource.C
 	c, diags := providerClient(req.ProviderData)
 	resp.Diagnostics.Append(diags...)
 	d.client = c
-}
-
-func conditionDSObj(cond *client.AutomationCondition) types.Object {
-	if cond == nil {
-		return types.ObjectNull(automationConditionDSAttrTypes)
-	}
-	op := cond.Operator
-	if op == "" {
-		op = "EQUAL"
-	}
-	return types.ObjectValueMust(automationConditionDSAttrTypes, map[string]attr.Value{
-		"operator": types.StringValue(op),
-		"values":   toList(cond.Values),
-	})
 }
 
 func (d *automationRuleDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
@@ -151,58 +142,63 @@ func (d *automationRuleDataSource) Read(ctx context.Context, req datasource.Read
 		return
 	}
 
-	state.Name = types.StringValue(a.Name)
-	state.Trigger = types.StringValue(a.Trigger)
-	state.Active = types.BoolValue(a.Active)
-	state.UnmanagedActions = toList(a.UnmanagedActions)
-	state.CreatedAt = types.StringValue(a.CreatedAt)
-	state.CreatedBy = types.StringValue(a.CreatedBy)
-	state.ModifiedAt = types.StringValue(a.ModifiedAt)
-	state.ModifiedBy = types.StringValue(a.ModifiedBy)
+	ruleToDSModel(&state, a)
+	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
 
-	if c := a.Conditions; c != nil && (c.SecurityControlIDs != nil || c.SourceEntityIDs != nil) {
+// ruleToDSModel fills the data source from the API with exactly the values blast_automation_rule
+// stores after an import: unset and default values (operator EQUAL, false, 180 days, "", []) are
+// null in both. A configuration copied from this data source therefore plans no changes.
+func ruleToDSModel(state *automationRuleDSModel, a *client.AutomationRule) {
+	var m automationRuleModel
+	_ = (&automationRuleResource{}).apply(&m, a) // same normalisation as the resource; its warnings are for the resource
+
+	state.Name = m.Name
+	state.Trigger = m.Trigger
+	state.Active = m.Active
+	state.UnmanagedActions = m.UnmanagedActions
+	state.OtherChannels = m.OtherChannels
+	state.CreatedAt, state.CreatedBy = m.CreatedAt, m.CreatedBy
+	state.ModifiedAt, state.ModifiedBy = m.ModifiedAt, m.ModifiedBy
+
+	condObj := func(c *automationConditionModel) types.Object {
+		if c == nil {
+			return types.ObjectNull(automationConditionDSAttrTypes)
+		}
+		return types.ObjectValueMust(automationConditionDSAttrTypes, map[string]attr.Value{"operator": c.Operator, "values": c.Values})
+	}
+	if c := m.Conditions; c != nil {
 		state.Conditions = types.ObjectValueMust(automationConditionsDSAttrTypes, map[string]attr.Value{
-			"security_control_ids": conditionDSObj(c.SecurityControlIDs),
-			"source_entity_ids":    conditionDSObj(c.SourceEntityIDs),
+			"security_control_ids": condObj(c.SecurityControlIDs),
+			"source_entity_ids":    condObj(c.SourceEntityIDs),
 		})
 	} else {
 		state.Conditions = types.ObjectNull(automationConditionsDSAttrTypes)
 	}
 
-	if s := a.Slack; s != nil {
-		days := types.Int64Null()
-		if s.MaxExclusionDurationDays != nil {
-			days = types.Int64Value(*s.MaxExclusionDurationDays)
-		}
-		routing := s.UseNotificationRoutingRules != nil && *s.UseNotificationRoutingRules
-		allowReq := s.AllowExclusionRequest != nil && *s.AllowExclusionRequest
-		notifyRev := s.NotifyOnReview != nil && *s.NotifyOnReview
-		notifyExp := s.NotifyRequesterOnExpiry != nil && *s.NotifyRequesterOnExpiry
+	if s := m.Slack; s != nil {
 		state.Slack = types.ObjectValueMust(automationSlackDSAttrTypes, map[string]attr.Value{
-			"channel":                        types.StringValue(s.Channel),
-			"use_notification_routing_rules": types.BoolValue(routing),
-			"custom_text":                    types.StringValue(s.CustomText),
-			"allow_exclusion_request":        types.BoolValue(allowReq),
-			"allow_request_for":              toList(s.AllowRequestFor),
-			"max_exclusion_duration_days":    days,
-			"notify_on_review":               types.BoolValue(notifyRev),
-			"notify_requester_on_expiry":     types.BoolValue(notifyExp),
+			"channel":                        s.Channel,
+			"use_notification_routing_rules": s.UseNotificationRoutingRules,
+			"custom_text":                    s.CustomText,
+			"allow_exclusion_request":        s.AllowExclusionRequest,
+			"allow_request_for":              s.AllowRequestFor,
+			"max_exclusion_duration_days":    s.MaxExclusionDurationDays,
+			"notify_on_review":               s.NotifyOnReview,
+			"notify_requester_on_expiry":     s.NotifyRequesterOnExpiry,
 		})
 	} else {
 		state.Slack = types.ObjectNull(automationSlackDSAttrTypes)
 	}
 
-	if j := a.Jira; j != nil {
-		updateRev := j.UpdateOnReview != nil && *j.UpdateOnReview
+	if j := m.Jira; j != nil {
 		state.Jira = types.ObjectValueMust(automationJiraDSAttrTypes, map[string]attr.Value{
-			"project":          types.StringValue(j.Project),
-			"issue_type":       types.StringValue(j.IssueType),
-			"summary":          types.StringValue(j.Summary),
-			"update_on_review": types.BoolValue(updateRev),
+			"project":          j.Project,
+			"issue_type":       j.IssueType,
+			"summary":          j.Summary,
+			"update_on_review": j.UpdateOnReview,
 		})
 	} else {
 		state.Jira = types.ObjectNull(automationJiraDSAttrTypes)
 	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }

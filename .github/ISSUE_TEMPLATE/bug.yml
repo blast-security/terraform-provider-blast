@@ -1,0 +1,31 @@
+name: Bug report
+description: Something in the provider doesn't work as documented
+labels: ["bug", "customer-reported"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste secrets or state files.** Remove client IDs/secrets, tokens and `*.tfstate` content. Replace account IDs if you prefer.
+  - type: input
+    id: provider
+    attributes: { label: Provider version, placeholder: "0.3.0" }
+    validations: { required: true }
+  - type: input
+    id: cli
+    attributes: { label: Terraform or OpenTofu version, placeholder: "OpenTofu 1.9.0" }
+    validations: { required: true }
+  - type: textarea
+    id: config
+    attributes: { label: Configuration (minimal repro), render: hcl }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What you expected }
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes: { label: What happened (plan/apply output, error), render: shell }
+    validations: { required: true }
+  - type: input
+    id: request_ids
+    attributes: { label: Blast request IDs (optional), description: From the API error, helps us find the server logs }
