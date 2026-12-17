@@ -16,6 +16,7 @@ import (
 	"log"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -555,10 +556,37 @@ func main() {
 	registerGaps(api, s, ext)
 	registerAutomations(api, s, ext)
 
+	// Mock only (not in the API): make the next N GET requests fail with a status, the way an
+	// overloaded upstream does (502 "Upstream service unavailable", 504). Used to test retries.
+	var failMu sync.Mutex
+	failLeft, failStatus := 0, 0
+	mux.HandleFunc("POST "+ext+"/_mock/fail-next-gets", func(w http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.Atoi(r.URL.Query().Get("count"))
+		st, _ := strconv.Atoi(r.URL.Query().Get("status"))
+		failMu.Lock()
+		failLeft, failStatus = n, st
+		failMu.Unlock()
+		writeJSON(w, 200, obj{"ok": true})
+	})
+
 	mux.Handle(ext+"/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+token {
 			writeJSON(w, 401, obj{"message": "Invalid or missing token"})
 			return
+		}
+		if r.Method == http.MethodGet {
+			failMu.Lock()
+			fail := failLeft > 0
+			if fail {
+				failLeft--
+			}
+			st := failStatus
+			failMu.Unlock()
+			if fail {
+				log.Printf("mock: injected %d for %s %s", st, r.Method, r.URL.RequestURI())
+				writeJSON(w, st, obj{"message": "Upstream service unavailable"})
+				return
+			}
 		}
 		api.ServeHTTP(w, r)
 	}))

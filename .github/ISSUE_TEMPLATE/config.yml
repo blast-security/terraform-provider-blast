@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Blast documentation
+    url: https://docs.blast.security/guides/blast-platform/api/terraform-provider
+    about: How to install and use the provider

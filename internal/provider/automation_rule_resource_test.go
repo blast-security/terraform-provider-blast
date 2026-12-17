@@ -103,3 +103,47 @@ func TestApplyWarnsAboutWhatAnUpdateWouldRemove(t *testing.T) {
 		t.Errorf("import must take the API value, got %v", m.Slack.Channel)
 	}
 }
+
+// A configuration copied from data "blast_automation_rule" must plan no changes after import:
+// the data source reports exactly what the resource stores, with API defaults as null.
+func TestAutomationRuleDataSourceMatchesImportedResource(t *testing.T) {
+	a := &client.AutomationRule{
+		ID: "auto-1", Name: "r", Trigger: "BLOCKED_ACTIVITY", Active: true,
+		Conditions: &client.AutomationConditions{SecurityControlIDs: &client.AutomationCondition{Operator: "EQUAL", Values: []string{"sc-1"}}},
+		Slack: &client.AutomationSlack{
+			Channel: "sec-alerts", UseNotificationRoutingRules: ptr(false), CustomText: "", AllowExclusionRequest: ptr(false),
+			AllowRequestFor: []string{}, MaxExclusionDurationDays: ptr(int64(defaultExclusionDurationDays)),
+			NotifyOnReview: ptr(false), NotifyRequesterOnExpiry: ptr(false), OtherChannels: []string{"sec-oncall"},
+		},
+		UnmanagedActions: []string{"WEBHOOK_MESSAGE"},
+	}
+	var imported automationRuleModel // after import, nothing is known from configuration
+	_ = (&automationRuleResource{}).apply(&imported, a)
+
+	var ds automationRuleDSModel
+	ruleToDSModel(&ds, a)
+
+	s := ds.Slack.Attributes()
+	for name, got := range map[string]interface{ IsNull() bool }{
+		"operator":                       ds.Conditions.Attributes()["security_control_ids"].(types.Object).Attributes()["operator"],
+		"custom_text":                    s["custom_text"],
+		"allow_request_for":              s["allow_request_for"],
+		"max_exclusion_duration_days":    s["max_exclusion_duration_days"],
+		"notify_on_review":               s["notify_on_review"],
+		"notify_requester_on_expiry":     s["notify_requester_on_expiry"],
+		"allow_exclusion_request":        s["allow_exclusion_request"],
+		"use_notification_routing_rules": s["use_notification_routing_rules"],
+	} {
+		if !got.IsNull() {
+			t.Errorf("data source %s = %v, want null (API default / unset)", name, got)
+		}
+	}
+	if !s["channel"].Equal(imported.Slack.Channel) || !s["custom_text"].Equal(imported.Slack.CustomText) ||
+		!s["max_exclusion_duration_days"].Equal(imported.Slack.MaxExclusionDurationDays) ||
+		!ds.Conditions.Attributes()["security_control_ids"].(types.Object).Attributes()["operator"].Equal(imported.Conditions.SecurityControlIDs.Operator) {
+		t.Errorf("data source and imported resource differ:\n ds   %v\n res  %+v", ds.Slack, imported.Slack)
+	}
+	if !ds.OtherChannels.Equal(imported.OtherChannels) || !ds.UnmanagedActions.Equal(imported.UnmanagedActions) {
+		t.Errorf("console-only lists differ: ds %v/%v res %v/%v", ds.OtherChannels, ds.UnmanagedActions, imported.OtherChannels, imported.UnmanagedActions)
+	}
+}

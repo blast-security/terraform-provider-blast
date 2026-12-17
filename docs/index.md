@@ -26,6 +26,8 @@ provider "blast" {}   # reads BLAST_CLIENT_ID / BLAST_CLIENT_SECRET
 | `project_id` | `BLAST_PROJECT_ID` | Default Blast project (sent as `x-project-id`). Omit for "All Cloud Units". Every resource and data source accepts its own `project_id` override. |
 | `api_url` | `BLAST_API_URL` | Defaults to `https://api.blast.security`. |
 | `token_url` | `BLAST_TOKEN_URL` | Defaults to `https://auth.blast.security/auth/v1/token`. |
+| `max_parallel_requests` | `BLAST_MAX_PARALLEL_REQUESTS` | Most API requests the provider sends at the same time, whatever `-parallelism` is. Default `4`, range 1–32. |
+| `max_retries` | `BLAST_MAX_RETRIES` | Retries, with exponential backoff, after a 429, 502, 503, 504 or network error. 502 and 504 are retried only for reads, updates and deletes, so a create is never sent twice. Default `4`; `0` turns retries off. |
 
 ## How task-backed resources work
 

@@ -3,13 +3,18 @@ package provider
 import (
 	"context"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/blast-security/terraform-provider-blast/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -20,11 +25,13 @@ type blastProvider struct {
 }
 
 type providerModel struct {
-	ClientID     types.String `tfsdk:"client_id"`
-	ClientSecret types.String `tfsdk:"client_secret"`
-	APIURL       types.String `tfsdk:"api_url"`
-	TokenURL     types.String `tfsdk:"token_url"`
-	ProjectID    types.String `tfsdk:"project_id"`
+	ClientID            types.String `tfsdk:"client_id"`
+	ClientSecret        types.String `tfsdk:"client_secret"`
+	APIURL              types.String `tfsdk:"api_url"`
+	TokenURL            types.String `tfsdk:"token_url"`
+	ProjectID           types.String `tfsdk:"project_id"`
+	MaxParallelRequests types.Int64  `tfsdk:"max_parallel_requests"`
+	MaxRetries          types.Int64  `tfsdk:"max_retries"`
 }
 
 func New(version string) func() provider.Provider {
@@ -61,8 +68,37 @@ func (p *blastProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp
 				Optional:    true,
 				Description: "Default Blast project ID sent as x-project-id. Empty means \"All Cloud Units\" (env: BLAST_PROJECT_ID). Each resource can override it.",
 			},
+			"max_parallel_requests": schema.Int64Attribute{
+				Optional:    true,
+				Description: "Most API requests the provider sends at the same time, whatever Terraform's -parallelism is. Defaults to 4 (env: BLAST_MAX_PARALLEL_REQUESTS).",
+				Validators:  []validator.Int64{int64validator.Between(1, 32)},
+			},
+			"max_retries": schema.Int64Attribute{
+				Optional: true,
+				Description: "How often a request is retried, with exponential backoff, after a 429, 502, 503, 504 or network error. " +
+					"502 and 504 are retried only for reads, updates and deletes. Defaults to 4; 0 turns retries off (env: BLAST_MAX_RETRIES).",
+				Validators: []validator.Int64{int64validator.Between(0, 10)},
+			},
 		},
 	}
+}
+
+// pickInt returns the configured value, else the environment variable, else 0.
+func pickInt(v types.Int64, env string, p path.Path) (int, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if !v.IsNull() && !v.IsUnknown() {
+		return int(v.ValueInt64()), diags
+	}
+	raw := strings.TrimSpace(os.Getenv(env))
+	if raw == "" {
+		return 0, diags
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		diags.AddAttributeError(p, "Invalid "+env, env+" must be a non-negative whole number.")
+		return 0, diags
+	}
+	return n, diags
 }
 
 func pick(v types.String, env string) string {
@@ -90,6 +126,17 @@ func (p *blastProvider) Configure(ctx context.Context, req provider.ConfigureReq
 		TokenURL:     pick(cfg.TokenURL, "BLAST_TOKEN_URL"),
 		ProjectID:    pick(cfg.ProjectID, "BLAST_PROJECT_ID"),
 		UserAgent:    "terraform-provider-blast/" + p.version,
+	}
+	var d diag.Diagnostics
+	c.MaxParallel, d = pickInt(cfg.MaxParallelRequests, "BLAST_MAX_PARALLEL_REQUESTS", path.Root("max_parallel_requests"))
+	resp.Diagnostics.Append(d...)
+	retries, d := pickInt(cfg.MaxRetries, "BLAST_MAX_RETRIES", path.Root("max_retries"))
+	resp.Diagnostics.Append(d...)
+	switch {
+	case retries > 0:
+		c.MaxRetries = retries
+	case retries == 0 && (!cfg.MaxRetries.IsNull() || os.Getenv("BLAST_MAX_RETRIES") != ""):
+		c.MaxRetries = -1 // explicitly off
 	}
 	if c.ClientID == "" {
 		resp.Diagnostics.AddAttributeError(path.Root("client_id"), "Missing client_id", "Set client_id in the provider block or the BLAST_CLIENT_ID environment variable.")

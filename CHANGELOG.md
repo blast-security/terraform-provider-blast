@@ -1,3 +1,14 @@
+## 0.4.0 (Unreleased)
+
+ENHANCEMENTS:
+
+* provider: requests are retried, with exponential backoff, after a 429, 502, 503, 504 or network error (502 and 504 only for reads, updates and deletes, so a create is never sent twice). New arguments `max_retries` (default 4) and `max_parallel_requests` (default 4) cap retries and how many requests run at once, whatever `-parallelism` is.
+* `data.blast_automation_rule`: new attribute `other_slack_channels`.
+
+BUG FIXES:
+
+* `data.blast_automation_rule`: reports values exactly as `blast_automation_rule` stores them. Settings at the API default (`operator = "EQUAL"`, `false`, `max_exclusion_duration_days = 180`) and unset values (`""`, `[]`) are now `null`, so a configuration copied from the data source plans no changes after import. If you compared these attributes to `"EQUAL"`, `false`, `180`, `""` or `[]`, compare to `null` (or use `coalesce`).
+
 ## 0.3.0 (December 1, 2026)
 
 FEATURES:
