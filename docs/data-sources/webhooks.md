@@ -7,7 +7,7 @@ description: |-
 
 # blast_webhooks (Data Source)
 
-Lists all webhooks registered in Blast. Use this to discover webhook IDs, names, and URLs, or to reference a webhook from an automation rule.
+Lists all webhooks registered in Blast. Use this to discover webhook IDs, names, and URLs.
 
 Authentication secrets and header values are write-only: the API never returns them.
 

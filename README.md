@@ -45,7 +45,7 @@ Create the client ID and secret in Blast under **Settings → Access Keys**.
 | Get webhooks | `data "blast_webhook"`, `data "blast_webhooks"` |
 
 The two task-backed resources support `delivery_mode = "task"` (default) or `"open_pr"`. **Direct deploy is out of scope** because the API doesn't expose it.
-For full docs, see [`docs/`](docs/). For a working config covering every resource and data source, see [`examples/complete`](examples/complete/main.tf).
+For full docs, see [`docs/`](docs/). For working configs, see [`examples/`](examples/): [`complete`](examples/complete/main.tf) (exclusions, guardrail deployments, control changes), [`projects`](examples/projects/main.tf), [`automation-rules`](examples/automation-rules/main.tf) and [`data-sources`](examples/data-sources/main.tf) (automation rules, gaps, integrations, webhooks).
 
 ## Modules
 
@@ -55,12 +55,13 @@ For full docs, see [`docs/`](docs/). For a working config covering every resourc
 
 ## Developing
 
-Requires Go 1.23+ and Terraform 1.5+ (or OpenTofu).
+Requires Go 1.23+ and Terraform 1.5+ or OpenTofu 1.6+.
 
 ```sh
 make build           # -> bin/terraform-provider-blast
 make test            # unit tests
 make e2e             # full lifecycle against the in-memory mock API
+make e2e TF=tofu     # the same, with OpenTofu
 ```
 
 Point Terraform at the local binary with `~/.terraformrc`:
