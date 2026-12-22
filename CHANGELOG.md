@@ -1,4 +1,4 @@
-## 0.4.0 (Unreleased)
+## 0.5.0 (Unreleased)
 
 FEATURES:
 
@@ -6,6 +6,8 @@ FEATURES:
 * **New Data Source:** `blast_integrations`: List all integrations, with an optional `type` filter (SLACK, TEAMS, JIRA, GITHUB, GITLAB, BITBUCKET, WEBHOOK).
 * **New Data Source:** `blast_webhook`: Look up a single webhook by ID. Returns URL, authentication method (secrets are write-only and never returned), header names, and audit-log sharing setting.
 * **New Data Source:** `blast_webhooks`: List all webhooks with their IDs, URLs, and authentication methods.
+
+## 0.4.0 (December 17, 2026)
 
 ENHANCEMENTS:
 
