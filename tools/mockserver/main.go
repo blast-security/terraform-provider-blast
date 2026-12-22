@@ -25,17 +25,19 @@ import (
 type obj = map[string]any
 
 type store struct {
-	mu          sync.Mutex
-	seq         int
-	exclusions  map[string]obj
-	tasks       map[string]obj
-	automations map[string]obj
-	gaps        map[string]obj
-	guardrails  []obj
-	controls    []obj
-	policies    map[string]string
-	projects    map[string]obj
-	orgUnits    []obj
+	mu           sync.Mutex
+	seq          int
+	exclusions   map[string]obj
+	tasks        map[string]obj
+	automations  map[string]obj
+	gaps         map[string]obj
+	guardrails   []obj
+	controls     []obj
+	policies     map[string]string
+	projects     map[string]obj
+	orgUnits     []obj
+	integrations []obj
+	webhooks     []obj
 }
 
 func newStore() *store {
@@ -93,6 +95,13 @@ func newStore() *store {
 		policies: map[string]string{
 			"sc-1": `{"Version":"2012-10-17","Statement":[{"Sid":"DenyPublicS3","Effect":"Deny","Action":"s3:PutBucketPolicy","Resource":"*"}]}`,
 			"sc-2": `{"Version":"2012-10-17","Statement":[]}`,
+		},
+		integrations: []obj{
+			buildIntegration("intg-slack-1", "SLACK", "slack", "ACTIVE", "2026-01-01T00:00:00Z", "", "", "2026-01-01T00:00:00Z"),
+			buildIntegration("intg-webhook-1", "WEBHOOK", "webhooks", "ACTIVE", "2026-01-01T00:00:00Z", "", "", "2026-01-01T00:00:00Z"),
+		},
+		webhooks: []obj{
+			buildWebhook("wh-seed-1", "intg-webhook-1", "SIEM", "https://siem.example.com/blast", "BEARER_TOKEN", "", "", []string{"X-Source"}, true),
 		},
 	}
 }
@@ -555,6 +564,7 @@ func main() {
 
 	registerGaps(api, s, ext)
 	registerAutomations(api, s, ext)
+	registerIntegrations(api, s, ext)
 
 	// Mock only (not in the API): make the next N GET requests fail with a status, the way an
 	// overloaded upstream does (502 "Upstream service unavailable", 504). Used to test retries.

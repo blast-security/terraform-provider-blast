@@ -1,5 +1,12 @@
 ## 0.4.0 (Unreleased)
 
+FEATURES:
+
+* **New Data Source:** `blast_integration`: Look up a single Blast integration by ID. Returns type, status, connection state, and timestamps.
+* **New Data Source:** `blast_integrations`: List all integrations, with an optional `type` filter (SLACK, TEAMS, JIRA, GITHUB, GITLAB, BITBUCKET, WEBHOOK).
+* **New Data Source:** `blast_webhook`: Look up a single webhook by ID. Returns URL, authentication method (secrets are write-only and never returned), header names, and audit-log sharing setting.
+* **New Data Source:** `blast_webhooks`: List all webhooks with their IDs, URLs, and authentication methods.
+
 ENHANCEMENTS:
 
 * provider: requests are retried, with exponential backoff, after a 429, 502, 503, 504 or network error (502 and 504 only for reads, updates and deletes, so a create is never sent twice). New arguments `max_retries` (default 4) and `max_parallel_requests` (default 4) cap retries and how many requests run at once, whatever `-parallelism` is.

@@ -58,3 +58,40 @@ output "gaps_count" {
 output "gap_name" {
   value = data.blast_gap.example.name
 }
+
+# Integrations are tenant-wide; x-project-id is accepted but ignored by the API.
+data "blast_integration" "slack" {
+  id = "intg-slack-1"
+}
+
+data "blast_integrations" "all" {}
+
+data "blast_integrations" "webhook_type" {
+  type = "WEBHOOK"
+}
+
+data "blast_webhook" "siem" {
+  id = "wh-seed-1"
+}
+
+data "blast_webhooks" "all" {}
+
+output "integration_type" {
+  value = data.blast_integration.slack.type
+}
+
+output "integrations_count" {
+  value = length(data.blast_integrations.all.integrations)
+}
+
+output "webhook_integrations_count" {
+  value = length(data.blast_integrations.webhook_type.integrations)
+}
+
+output "webhook_name" {
+  value = data.blast_webhook.siem.name
+}
+
+output "webhooks_count" {
+  value = length(data.blast_webhooks.all.webhooks)
+}

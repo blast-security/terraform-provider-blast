@@ -41,6 +41,8 @@ Create the client ID and secret in Blast under **Settings → Access Keys**.
 | Automation rules (Slack / Jira notifications) | `resource "blast_automation_rule"` (create, update, delete, import) |
 | Get automation rule(s) | `data "blast_automation_rule"`, `data "blast_automation_rules"` |
 | Get security gap | `data "blast_gap"`, `data "blast_gaps"` |
+| Get integrations | `data "blast_integration"`, `data "blast_integrations"` |
+| Get webhooks | `data "blast_webhook"`, `data "blast_webhooks"` |
 
 The two task-backed resources support `delivery_mode = "task"` (default) or `"open_pr"`. **Direct deploy is out of scope** because the API doesn't expose it.
 For full docs, see [`docs/`](docs/). For a working config covering every resource and data source, see [`examples/complete`](examples/complete/main.tf).
