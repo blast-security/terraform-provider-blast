@@ -45,6 +45,16 @@
       "api_base": "/api/v1/external/gaps",
       "resource": { "name": "blast_gap", "status": "denied", "reason": "Gaps are detected and scored by Blast. A Terraform resource would overwrite Blast's own assessment (product decision, Nov 2026)." },
       "data_sources": ["blast_gap", "blast_gaps"]
+    },
+    "integrations": {
+      "api_base": "/api/v1/external/integrations",
+      "resource": { "status": "denied", "reason": "Data sources only; no product decision on a resource yet." },
+      "data_sources": ["blast_integration", "blast_integrations"]
+    },
+    "webhooks": {
+      "api_base": "/api/v1/external/integrations/webhooks",
+      "resource": { "status": "denied", "reason": "Data sources only; no product decision on a resource yet." },
+      "data_sources": ["blast_webhook", "blast_webhooks"]
     }
   }
 }

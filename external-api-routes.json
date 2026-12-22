@@ -63,6 +63,12 @@
     "blast_guardrails": [
       "GET /api/v1/external/guardrails"
     ],
+    "blast_integration": [
+      "GET /api/v1/external/integrations/{id}"
+    ],
+    "blast_integrations": [
+      "GET /api/v1/external/integrations"
+    ],
     "blast_project": [
       "GET /api/v1/external/projects",
       "GET /api/v1/external/projects/{id}"
@@ -76,6 +82,12 @@
     ],
     "blast_security_controls": [
       "GET /api/v1/external/security-controls"
+    ],
+    "blast_webhook": [
+      "GET /api/v1/external/integrations/webhooks/{id}"
+    ],
+    "blast_webhooks": [
+      "GET /api/v1/external/integrations/webhooks"
     ]
   }
 }

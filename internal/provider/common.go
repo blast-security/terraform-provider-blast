@@ -103,6 +103,13 @@ func optString(s string) types.String {
 	return types.StringValue(s)
 }
 
+func nullableString(s *string) types.String {
+	if s == nil {
+		return types.StringNull()
+	}
+	return types.StringValue(*s)
+}
+
 var tokenSplit = regexp.MustCompile(`[^a-z0-9]+`)
 
 var enumAliases = map[string]string{

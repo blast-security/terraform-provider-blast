@@ -264,6 +264,31 @@ GAP_NAME=$("$TF" output -raw gap_name)
 [ -n "$GAP_NAME" ] || { echo "FAIL: blast_gap.name is empty"; exit 1; }
 echo "ok: blast_gap.name=$GAP_NAME"
 
+step "data sources: blast_integration reads seeded integration"
+INTG_TYPE=$("$TF" output -raw integration_type)
+[ "$INTG_TYPE" = "SLACK" ] || { echo "FAIL: blast_integration.type expected SLACK, got $INTG_TYPE"; exit 1; }
+echo "ok: blast_integration.type=$INTG_TYPE"
+
+step "data sources: blast_integrations returns at least one integration"
+INTG_COUNT=$("$TF" output -raw integrations_count)
+[ "$INTG_COUNT" -ge 1 ] || { echo "FAIL: blast_integrations returned no integrations"; exit 1; }
+echo "ok: blast_integrations.integrations count=$INTG_COUNT"
+
+step "data sources: blast_integrations type=WEBHOOK filter works"
+WH_INTG_COUNT=$("$TF" output -raw webhook_integrations_count)
+[ "$WH_INTG_COUNT" -ge 1 ] || { echo "FAIL: blast_integrations type=WEBHOOK returned 0"; exit 1; }
+echo "ok: blast_integrations type=WEBHOOK count=$WH_INTG_COUNT"
+
+step "data sources: blast_webhook reads seeded webhook"
+WH_NAME=$("$TF" output -raw webhook_name)
+[ -n "$WH_NAME" ] || { echo "FAIL: blast_webhook.name is empty"; exit 1; }
+echo "ok: blast_webhook.name=$WH_NAME"
+
+step "data sources: blast_webhooks returns at least one webhook"
+WHOOKS_COUNT=$("$TF" output -raw webhooks_count)
+[ "$WHOOKS_COUNT" -ge 1 ] || { echo "FAIL: blast_webhooks returned no webhooks"; exit 1; }
+echo "ok: blast_webhooks.webhooks count=$WHOOKS_COUNT"
+
 step "data sources: destroy"
 "$TF" destroy -auto-approve -no-color >/dev/null
 

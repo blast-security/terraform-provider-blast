@@ -181,5 +181,9 @@ func (p *blastProvider) DataSources(_ context.Context) []func() datasource.DataS
 		NewAutomationRulesDataSource,
 		NewGapDataSource,
 		NewGapsDataSource,
+		NewIntegrationDataSource,
+		NewIntegrationsDataSource,
+		NewWebhookDataSource,
+		NewWebhooksDataSource,
 	}
 }
